@@ -1,0 +1,212 @@
+import Foundation
+import SwiftUI
+
+// MARK: - Book Formats
+
+enum BookFormatKind: String, Codable, CaseIterable, Hashable {
+    case epub
+    case pdf
+    case mobi
+    case azw3
+    case txt
+    case cbz
+    case fb2
+    case web
+    case other
+
+    var badgeText: String {
+        switch self {
+        case .epub: return "EPUB"
+        case .pdf: return "PDF"
+        case .mobi: return "MOBI"
+        case .azw3: return "AZW3"
+        case .txt: return "TXT"
+        case .cbz: return "CBZ"
+        case .fb2: return "FB2"
+        case .web: return "网页"
+        case .other: return "文件"
+        }
+    }
+
+    var badgeColor: Color {
+        switch self {
+        case .epub: return Color(red: 0.43, green: 0.91, blue: 0.98)
+        case .pdf: return Color(red: 0.98, green: 0.62, blue: 0.45)
+        case .mobi, .azw3: return Color(red: 0.67, green: 0.55, blue: 0.99)
+        case .txt: return Color(red: 0.58, green: 0.88, blue: 0.68)
+        case .cbz, .fb2: return Color(red: 0.96, green: 0.80, blue: 0.52)
+        case .web: return Color(red: 0.72, green: 0.82, blue: 0.96)
+        case .other: return .white.opacity(0.75)
+        }
+    }
+
+    var isDirectDownloadable: Bool {
+        self != .web
+    }
+
+    static func detect(fromFilenameOrType string: String) -> BookFormatKind {
+        let lower = string.lowercased()
+        if lower.contains("epub") { return .epub }
+        if lower.contains("pdf") { return .pdf }
+        if lower.contains("azw3") { return .azw3 }
+        if lower.contains("mobi") || lower.contains("mobipocket") { return .mobi }
+        if lower.contains("cbz") { return .cbz }
+        if lower.contains("fb2") || lower.contains("fictionbook") { return .fb2 }
+        if lower.contains("txt") || lower.contains("text/plain") { return .txt }
+        return .other
+    }
+
+    static func isEbookExtension(_ ext: String) -> Bool {
+        let clean = ext.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return ["epub", "pdf", "mobi", "azw3", "txt", "cbz", "fb2"].contains(clean)
+    }
+}
+
+// MARK: - Download Link & Book Item
+
+struct BookDownloadLink: Identifiable, Hashable {
+    let id: String
+    let format: BookFormatKind
+    let url: URL
+    let label: String
+
+    init(format: BookFormatKind, url: URL, label: String? = nil) {
+        self.id = "\(format.rawValue)::\(url.absoluteString)"
+        self.format = format
+        self.url = url
+        self.label = label ?? format.badgeText
+    }
+}
+
+struct BookItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let author: String
+    let summary: String
+    let coverURL: URL?
+    let links: [BookDownloadLink]
+    let sourceName: String
+    let language: String?
+    let year: String?
+    let popularityNote: String?
+
+    var primaryDownloadLink: BookDownloadLink? {
+        links.first(where: { $0.format == .epub })
+            ?? links.first(where: { $0.format == .pdf })
+            ?? links.first(where: { $0.format.isDirectDownloadable })
+    }
+}
+
+// MARK: - Custom Web Search Engine Item
+
+struct WebSearchEngineItem: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var urlTemplate: String
+    var iconSystemName: String
+    var subtitle: String
+    var isEnabled: Bool
+    var isPinned: Bool
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        urlTemplate: String,
+        iconSystemName: String = "globe",
+        subtitle: String = "自定义网页检索",
+        isEnabled: Bool = true,
+        isPinned: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.urlTemplate = urlTemplate
+        self.iconSystemName = iconSystemName
+        self.subtitle = subtitle
+        self.isEnabled = isEnabled
+        self.isPinned = isPinned
+    }
+
+    func buildSearchURL(for rawQuery: String) -> URL? {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let template = urlTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !template.isEmpty else { return nil }
+
+        let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
+
+        if template.contains("{q}") {
+            let final = template.replacingOccurrences(of: "{q}", with: encoded)
+            return URL(string: final)
+        }
+        if template.contains("%s") {
+            let final = template.replacingOccurrences(of: "%s", with: encoded)
+            return URL(string: final)
+        }
+
+        if trimmed.isEmpty {
+            return URL(string: template)
+        }
+
+        if template.hasSuffix("=") || template.hasSuffix("/") {
+            return URL(string: template + encoded)
+        }
+        if let url = URL(string: template) {
+            return url
+        }
+        return nil
+    }
+}
+
+// MARK: - Custom OPDS Feed Item
+
+struct OPDSSourceItem: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var feedURL: String
+    var searchTemplate: String
+    var isEnabled: Bool
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        feedURL: String,
+        searchTemplate: String = "",
+        isEnabled: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.feedURL = feedURL
+        self.searchTemplate = searchTemplate
+        self.isEnabled = isEnabled
+    }
+}
+
+// MARK: - Downloaded Local Book
+
+struct DownloadedBook: Codable, Identifiable, Equatable {
+    let id: UUID
+    let title: String
+    let author: String
+    let format: String
+    let fileName: String
+    let fileSizeBytes: Int64
+    let addedAt: Date
+    let sourceName: String
+    let coverURLString: String?
+
+    var fileURL: URL {
+        DownloadManager.bookshelfDirectory.appendingPathComponent(fileName)
+    }
+
+    var coverURL: URL? {
+        guard let coverURLString else { return nil }
+        return URL(string: coverURLString)
+    }
+
+    var formattedSize: String {
+        ByteCountFormatter.string(fromByteCount: fileSizeBytes, countStyle: .file)
+    }
+
+    var formatKind: BookFormatKind {
+        BookFormatKind.detect(fromFilenameOrType: format)
+    }
+}
