@@ -18,15 +18,15 @@ final class DownloadManager: ObservableObject {
         return URLSession(configuration: config, delegate: delegateProxy, delegateQueue: nil)
     }()
 
-    static var documentsDirectory: URL {
+    nonisolated static var documentsDirectory: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
-    static var bookshelfDirectory: URL {
+    nonisolated static var bookshelfDirectory: URL {
         documentsDirectory.appendingPathComponent("Bookshelf", isDirectory: true)
     }
 
-    private static var indexFileURL: URL {
+    private nonisolated static var indexFileURL: URL {
         documentsDirectory.appendingPathComponent("bookshelf_index.json")
     }
 
