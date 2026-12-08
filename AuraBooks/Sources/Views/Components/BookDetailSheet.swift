@@ -8,6 +8,7 @@ struct BookDetailSheet: View {
     let book: BookItem
 
     @State private var activeWebContext: WebLaunchContext?
+    @State private var readingBook: DownloadedBook?
     @State private var shareFileURL: URL?
 
     struct WebLaunchContext: Identifiable {
@@ -157,6 +158,9 @@ struct BookDetailSheet: View {
                 overrideURL: ctx.overrideURL
             )
         }
+        .fullScreenCover(item: $readingBook) { book in
+            BookReaderContainerView(book: book)
+        }
         .sheet(isPresented: Binding(
             get: { shareFileURL != nil },
             set: { if !$0 { shareFileURL = nil } }
@@ -182,7 +186,7 @@ struct BookDetailSheet: View {
                     overrideURL: link.url
                 )
             } else if let localBook {
-                shareFileURL = localBook.fileURL
+                readingBook = localBook
             } else if progress == nil {
                 downloadManager.startDownload(book: book, link: link)
             }
@@ -201,7 +205,7 @@ struct BookDetailSheet: View {
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
                     } else if localBook != nil {
-                        Text("已存入书架 · 点击发送至「图书」")
+                        Text("已存入书架 · 点击立即阅读")
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .foregroundStyle(accent)
                     } else if let progress {
@@ -227,7 +231,7 @@ struct BookDetailSheet: View {
                         .progressViewStyle(.circular)
                         .tint(accent)
                 } else if localBook != nil {
-                    Image(systemName: "arrow.up.forward.app.fill")
+                    Image(systemName: "book.pages.fill")
                         .font(.system(size: 17))
                         .foregroundStyle(accent)
                 } else if !link.format.isDirectDownloadable {

@@ -24,6 +24,7 @@ struct GlassWebSearchSheet: View {
     @State private var downloadProgress: Double?
     @State private var downloadingName: String = ""
     @State private var completedBook: DownloadedBook?
+    @State private var readingBook: DownloadedBook?
     @State private var shareBook: DownloadedBook?
 
     enum WebCommand: Equatable {
@@ -128,6 +129,9 @@ struct GlassWebSearchSheet: View {
             bottomStatusOverlay
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
+        }
+        .fullScreenCover(item: $readingBook) { book in
+            BookReaderContainerView(book: book)
         }
         .sheet(item: $shareBook) { book in
             ActivityShareSheet(items: [book.fileURL])
@@ -309,9 +313,9 @@ struct GlassWebSearchSheet: View {
                 }
                 Spacer()
                 Button {
-                    shareBook = saved
+                    readingBook = saved
                 } label: {
-                    Text("发送到图书")
+                    Text("立即阅读")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 12)

@@ -5,6 +5,7 @@ struct AuraBooksApp: App {
     @StateObject private var sourceStore = SourceStore.shared
     @StateObject private var downloadManager = DownloadManager.shared
     @StateObject private var hapticEngine = HapticEngine.shared
+    @StateObject private var readingProgressStore = ReadingProgressStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -13,6 +14,7 @@ struct AuraBooksApp: App {
                 .environmentObject(sourceStore)
                 .environmentObject(downloadManager)
                 .environmentObject(hapticEngine)
+                .environmentObject(readingProgressStore)
                 .preferredColorScheme(.dark)
                 .onOpenURL { url in
                     if url.isFileURL {

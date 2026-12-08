@@ -4,10 +4,12 @@ import UniformTypeIdentifiers
 struct BookshelfView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadManager: DownloadManager
+    @EnvironmentObject private var readingProgressStore: ReadingProgressStore
 
     @State private var shelfQuery: String = ""
     @State private var isGridLayout: Bool = true
     @State private var showImporter: Bool = false
+    @State private var activeReadingBook: DownloadedBook?
     @State private var selectedShareBook: DownloadedBook?
     @State private var selectedPreviewBook: DownloadedBook?
 
@@ -43,11 +45,18 @@ struct BookshelfView: View {
                 } else if isGridLayout {
                     LazyVGrid(columns: gridColumns, spacing: 14) {
                         ForEach(filteredShelf) { book in
-                            ShelfGridCard(book: book, accent: accent) {
+                            ShelfGridCard(
+                                book: book,
+                                progress: readingProgressStore.progress(for: book.id),
+                                accent: accent
+                            ) {
+                                activeReadingBook = book
+                            } onShare: {
                                 selectedShareBook = book
                             } onPreview: {
                                 selectedPreviewBook = book
                             } onDelete: {
+                                readingProgressStore.removeProgress(for: book.id)
                                 downloadManager.removeBook(book)
                             }
                         }
@@ -55,11 +64,18 @@ struct BookshelfView: View {
                 } else {
                     LazyVStack(spacing: 12) {
                         ForEach(filteredShelf) { book in
-                            ShelfListRow(book: book, accent: accent) {
+                            ShelfListRow(
+                                book: book,
+                                progress: readingProgressStore.progress(for: book.id),
+                                accent: accent
+                            ) {
+                                activeReadingBook = book
+                            } onShare: {
                                 selectedShareBook = book
                             } onPreview: {
                                 selectedPreviewBook = book
                             } onDelete: {
+                                readingProgressStore.removeProgress(for: book.id)
                                 downloadManager.removeBook(book)
                             }
                         }
@@ -81,6 +97,9 @@ struct BookshelfView: View {
                 }
             }
         }
+        .fullScreenCover(item: $activeReadingBook) { book in
+            BookReaderContainerView(book: book)
+        }
         .sheet(item: $selectedShareBook) { book in
             ActivityShareSheet(items: [book.fileURL])
         }
@@ -95,7 +114,7 @@ struct BookshelfView: View {
                 Text("我的书架")
                     .font(.system(size: 30, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
-                Text("共 \(downloadManager.shelf.count) 本本地电子书 · 可直接导入苹果图书")
+                Text("共 \(downloadManager.shelf.count) 本本地电子书 · 点击封面直接开读")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.55))
             }
@@ -196,13 +215,15 @@ struct BookshelfView: View {
 
 private struct ShelfGridCard: View {
     let book: DownloadedBook
+    let progress: BookReadingProgress?
     let accent: Color
+    let onRead: () -> Void
     let onShare: () -> Void
     let onPreview: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
-        Button(action: onShare) {
+        Button(action: onRead) {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .topTrailing) {
                     BookCoverView(
@@ -235,7 +256,7 @@ private struct ShelfGridCard: View {
                             .font(.system(size: 10, weight: .medium, design: .rounded))
                             .foregroundStyle(.white.opacity(0.5))
                         Spacer()
-                        Text("发送图书")
+                        Text(progress.map { "继续 · \($0.overallPercentage)%" } ?? "立即阅读")
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .foregroundStyle(accent)
                     }
@@ -246,6 +267,9 @@ private struct ShelfGridCard: View {
         }
         .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.97))
         .contextMenu {
+            Button(action: onRead) {
+                Label("软件内直接阅读", systemImage: "book.fill")
+            }
             Button(action: onShare) {
                 Label("发送到「图书」/ 分享", systemImage: "square.and.arrow.up")
             }
@@ -261,13 +285,15 @@ private struct ShelfGridCard: View {
 
 private struct ShelfListRow: View {
     let book: DownloadedBook
+    let progress: BookReadingProgress?
     let accent: Color
+    let onRead: () -> Void
     let onShare: () -> Void
     let onPreview: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
-        Button(action: onShare) {
+        Button(action: onRead) {
             HStack(spacing: 14) {
                 BookCoverView(
                     title: book.title,
@@ -286,12 +312,18 @@ private struct ShelfListRow: View {
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
+                    if let progress {
+                        Text("已读 \(progress.overallPercentage)% · \(progress.chapterTitle)")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(accent)
+                            .lineLimit(1)
+                    }
                 }
 
                 Spacer()
 
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 18, weight: .medium))
+                Image(systemName: "book.pages.fill")
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(accent)
             }
             .padding(12)
@@ -299,6 +331,9 @@ private struct ShelfListRow: View {
         }
         .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
         .contextMenu {
+            Button(action: onRead) {
+                Label("软件内直接阅读", systemImage: "book.fill")
+            }
             Button(action: onShare) {
                 Label("发送到「图书」/ 分享", systemImage: "square.and.arrow.up")
             }

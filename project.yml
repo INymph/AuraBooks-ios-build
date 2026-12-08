@@ -15,8 +15,8 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
     ENABLE_BITCODE: "NO"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
 
 targets:
   AuraBooks:
@@ -39,3 +39,4 @@ targets:
       - sdk: WebKit.framework
       - sdk: QuickLook.framework
       - sdk: UniformTypeIdentifiers.framework
+      - sdk: PDFKit.framework
