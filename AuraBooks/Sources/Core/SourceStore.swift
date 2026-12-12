@@ -39,13 +39,26 @@ final class SourceStore: ObservableObject {
     // MARK: - Persistence
 
     private func loadWebEngines() {
+        // 内置网页检索项已删除：清掉旧版本留下的内置条目，只保留用户自己加的
+        let migrated = "aura_web_engines_purged_v2"
+        let legacyNames = Set(Self.legacyWebEngines.map(\.name))
+        if !UserDefaults.standard.bool(forKey: migrated) {
+            if let data = UserDefaults.standard.data(forKey: webEnginesKey),
+               let decoded = try? JSONDecoder().decode([WebSearchEngineItem].self, from: data) {
+                let kept = decoded.filter { !legacyNames.contains($0.name) }
+                if let out = try? JSONEncoder().encode(kept) {
+                    UserDefaults.standard.set(out, forKey: webEnginesKey)
+                }
+            }
+            UserDefaults.standard.set(true, forKey: migrated)
+        }
+
         if let data = UserDefaults.standard.data(forKey: webEnginesKey),
-           let decoded = try? JSONDecoder().decode([WebSearchEngineItem].self, from: data),
-           !decoded.isEmpty {
+           let decoded = try? JSONDecoder().decode([WebSearchEngineItem].self, from: data) {
             self.webEngines = decoded
             return
         }
-        self.webEngines = Self.defaultWebEngines
+        self.webEngines = []
     }
 
     private func persistWebEngines() {
@@ -96,7 +109,7 @@ final class SourceStore: ObservableObject {
     }
 
     func resetDefaults() {
-        webEngines = Self.defaultWebEngines
+        webEngines = []
         opdsSources = Self.defaultOPDSSources
     }
 
@@ -134,7 +147,9 @@ final class SourceStore: ObservableObject {
 
     // MARK: - Built-in Legitimate Defaults
 
-    static let defaultWebEngines: [WebSearchEngineItem] = [
+    static let defaultWebEngines: [WebSearchEngineItem] = []
+
+    static let legacyWebEngines: [WebSearchEngineItem] = [
         WebSearchEngineItem(
             name: "Internet Archive",
             urlTemplate: "https://archive.org/search?query={q}&and[]=mediatype%3A%22texts%22",

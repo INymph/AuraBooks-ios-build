@@ -17,8 +17,11 @@ struct AuraBooksApp: App {
                 .environmentObject(readingProgressStore)
                 .preferredColorScheme(.dark)
                 .onOpenURL { url in
-                    if url.isFileURL {
-                        downloadManager.importExternalFile(from: url, sourceName: "外部导入")
+                    guard url.isFileURL else { return }
+                    Task { @MainActor in
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        _ = downloadManager.importPicked(urls: [url])
                     }
                 }
         }

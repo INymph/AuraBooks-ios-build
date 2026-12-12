@@ -4,8 +4,6 @@ struct StudioSettingsView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var hapticEngine: HapticEngine
 
-    @State private var editingWebEngine: WebSearchEngineItem?
-    @State private var showNewWebEngine: Bool = false
 
     @State private var editingOPDS: OPDSSourceItem?
     @State private var showNewOPDS: Bool = false
@@ -24,13 +22,12 @@ struct StudioSettingsView: View {
                     Text("书源与质感")
                         .font(.system(size: 30, weight: .bold, design: .serif))
                         .foregroundStyle(.white)
-                    Text("自定义网页搜索项、OPDS 书库、液态玻璃光晕与 Core Haptics 触感")
+                    Text("书源管理、液态玻璃光晕与 Core Haptics 触感")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.55))
                 }
 
                 BookSourcesSection()
-                webEnginesSection
                 hapticsStudioSection
                 themeSection
                 backupSection
@@ -38,18 +35,6 @@ struct StudioSettingsView: View {
             .padding(.horizontal, 18)
             .padding(.top, 14)
             .padding(.bottom, 108)
-        }
-        .sheet(isPresented: $showNewWebEngine) {
-            EditWebEngineSheet(existing: nil) { newItem in
-                sourceStore.upsertWebEngine(newItem)
-                HapticEngine.shared.play(.downloadComplete)
-            }
-        }
-        .sheet(item: $editingWebEngine) { item in
-            EditWebEngineSheet(existing: item) { updated in
-                sourceStore.upsertWebEngine(updated)
-                HapticEngine.shared.play(.glassTap)
-            }
         }
         .sheet(isPresented: $showNewOPDS) {
             EditOPDSSheet(existing: nil) { newItem in
@@ -78,92 +63,6 @@ struct StudioSettingsView: View {
     }
 
     // MARK: - 1. Custom Web Search Engines
-
-    private var webEnginesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                GlassSectionHeader(title: "自定义网页搜索项", trailing: "支持 {q} 关键词占位符")
-            }
-
-            VStack(spacing: 10) {
-                ForEach($sourceStore.webEngines) { $engine in
-                    HStack(spacing: 12) {
-                        Button {
-                            editingWebEngine = engine
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: engine.iconSystemName)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(engine.isEnabled ? accent : .white.opacity(0.4))
-                                    .frame(width: 34, height: 34)
-                                    .background(Color.white.opacity(0.07), in: Circle())
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        Text(engine.name)
-                                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                            .foregroundStyle(.white)
-                                        if engine.isPinned {
-                                            Text("置顶")
-                                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                                .foregroundStyle(accent)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(accent.opacity(0.15), in: Capsule())
-                                        }
-                                    }
-                                    Text(engine.urlTemplate)
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundStyle(.white.opacity(0.45))
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.98))
-
-                        Toggle("", isOn: $engine.isEnabled)
-                            .labelsHidden()
-                            .tint(accent)
-                            .onChange(of: engine.isEnabled) { _ in
-                                HapticEngine.shared.play(.pillSwitch)
-                            }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .liquidGlass(cornerRadius: 18, tintOpacity: 0.05)
-                    .contextMenu {
-                        Button {
-                            editingWebEngine = engine
-                        } label: {
-                            Label("编辑搜索模板", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
-                            sourceStore.deleteWebEngine(id: engine.id)
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-                    }
-                }
-
-                Button {
-                    showNewWebEngine = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 16))
-                        Text("添加网页搜索项（例如自定搜索页 {q}）")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundStyle(accent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-                    .liquidGlass(cornerRadius: 18, tint: accent, tintOpacity: 0.11, borderOpacity: 0.45)
-                }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
-            }
-        }
-    }
 
     // MARK: - 3. Advanced Core Haptics Studio
 

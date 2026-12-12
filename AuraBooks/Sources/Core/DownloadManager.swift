@@ -212,6 +212,59 @@ final class DownloadManager: ObservableObject {
         }
     }
 
+    /// 从系统文件选择器导入：自己持有安全作用域 + NSFileCoordinator（iCloud 占位文件也能取到）
+    @discardableResult
+    func importPicked(urls: [URL]) -> (imported: Int, failures: [String]) {
+        ensureDirectories()
+        var ok = 0
+        var failures: [String] = []
+
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+            guard FileManager.default.isReadableFile(atPath: url.path) else {
+                // iCloud / 其它 App 的文件：先协调下载到本地
+                let temp = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("import-\(UUID().uuidString)-")
+                    .appendingPathExtension(url.pathExtension)
+                var coordError: NSError?
+                var copyError: Error?
+                NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordError) { readable in
+                    do { try FileManager.default.copyItem(at: readable, to: temp) } catch { copyError = error }
+                }
+                if let copyError {
+                    failures.append("\(url.lastPathComponent)：\(copyError.localizedDescription)")
+                    continue
+                }
+                if coordError != nil, !FileManager.default.fileExists(atPath: temp.path) {
+                    failures.append("\(url.lastPathComponent)：读取失败")
+                    continue
+                }
+                if importExternalFile(from: temp, sourceName: "本地文件导入", moveInsteadOfCopy: true) != nil {
+                    ok += 1
+                } else {
+                    failures.append("\(url.lastPathComponent)：入库失败")
+                }
+                continue
+            }
+
+            if importExternalFile(from: url, sourceName: "本地文件导入") != nil {
+                ok += 1
+            } else {
+                failures.append("\(url.lastPathComponent)：入库失败")
+            }
+        }
+
+        if ok > 0 {
+            showToast(ok == 1 ? "已导入 1 本电子书" : "已导入 \(ok) 本电子书")
+        }
+        if let first = failures.first {
+            showToast("导入失败：\(first)")
+        }
+        return (ok, failures)
+    }
+
     func removeBook(_ book: DownloadedBook) {
         try? FileManager.default.removeItem(at: book.fileURL)
         shelf.removeAll { $0.id == book.id }

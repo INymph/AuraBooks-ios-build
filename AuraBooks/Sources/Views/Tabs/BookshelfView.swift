@@ -88,13 +88,22 @@ struct BookshelfView: View {
         }
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: [.epub, .pdf, .plainText, .data],
+            allowedContentTypes: [.item],
             allowsMultipleSelection: true
         ) { result in
-            if case .success(let urls) = result {
-                for url in urls {
-                    downloadManager.importExternalFile(from: url, sourceName: "本地文件导入")
+            switch result {
+            case .success(let urls):
+                guard !urls.isEmpty else { return }
+                // 放主线程下一步做，别在 picker 回调里同步拷贝大文件
+                Task { @MainActor in
+                    let outcome = downloadManager.importPicked(urls: urls)
+                    if outcome.imported == 0, let first = outcome.failures.first {
+                        HapticEngine.shared.play(.error)
+                        downloadManager.showToast("导入失败：\(first)")
+                    }
                 }
+            case .failure(let error):
+                downloadManager.showToast("打开文件选择器失败：\(error.localizedDescription)")
             }
         }
         .fullScreenCover(item: $activeReadingBook) { book in

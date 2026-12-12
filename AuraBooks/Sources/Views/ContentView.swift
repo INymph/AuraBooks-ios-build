@@ -20,16 +20,23 @@ struct ContentView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadManager: DownloadManager
     @State private var selectedTab: AuraTab = .explore
-    @Namespace private var tabNamespace
+    /// 只有进过的页才挂载，避免在后台反复构建重页面
+    @State private var visited: Set<AuraTab> = [.explore]
 
     var body: some View {
         ZStack(alignment: .bottom) {
             LiquidAmbientBackground()
 
             ZStack {
-                tabContainer(.explore) { ExploreSearchView(selectedTab: $selectedTab) }
-                tabContainer(.shelf) { BookshelfView() }
-                tabContainer(.studio) { StudioSettingsView() }
+                if visited.contains(.explore) {
+                    tabContainer(.explore) { ExploreSearchView(selectedTab: $selectedTab) }
+                }
+                if visited.contains(.shelf) {
+                    tabContainer(.shelf) { BookshelfView() }
+                }
+                if visited.contains(.studio) {
+                    tabContainer(.studio) { StudioSettingsView() }
+                }
             }
 
             floatingTabBar
@@ -39,8 +46,8 @@ struct ContentView: View {
             if let toast = downloadManager.latestToastMessage {
                 VStack {
                     Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
-                            selectedTab = .shelf
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            select(.shelf)
                             downloadManager.latestToastMessage = nil
                         }
                     } label: {
@@ -69,7 +76,13 @@ struct ContentView: View {
                 .zIndex(20)
             }
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: downloadManager.latestToastMessage)
+    }
+
+    private func select(_ tab: AuraTab) {
+        if !visited.contains(tab) { visited.insert(tab) }
+        guard selectedTab != tab else { return }
+        // 轻量淡入，避免整树 spring 每帧重排
+        withAnimation(.easeOut(duration: 0.16)) { selectedTab = tab }
     }
 
     @ViewBuilder
@@ -91,8 +104,7 @@ struct ContentView: View {
             ForEach(AuraTab.allCases) { tab in
                 let isSelected = selectedTab == tab
                 Button {
-                    guard selectedTab != tab else { return }
-                    selectedTab = tab
+                    select(tab)
                 } label: {
                     HStack(spacing: 6) {
                         ZStack(alignment: .topTrailing) {
@@ -118,12 +130,10 @@ struct ContentView: View {
                                 .overlay(
                                     Capsule().strokeBorder(accent.opacity(0.45), lineWidth: 0.8)
                                 )
-                                .matchedGeometryEffect(id: "activeAuraTab", in: tabNamespace)
                         }
                     }
                 }
                 .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.94))
-                .animation(.spring(response: 0.28, dampingFraction: 0.78), value: selectedTab)
             }
         }
         .padding(.horizontal, 8)

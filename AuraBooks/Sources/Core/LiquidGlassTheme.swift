@@ -118,7 +118,7 @@ struct LiquidGlassModifier: ViewModifier {
     var tint: Color = .white
     var tintOpacity: Double = 0.055
     var borderOpacity: Double = 0.34
-    var shadowRadius: CGFloat = 14
+    var shadowRadius: CGFloat = 8
     var interactive: Bool = false
 
     func body(content: Content) -> some View {
@@ -190,7 +190,7 @@ struct LiquidGlassModifier: ViewModifier {
                 }
             }
             .clipShape(shape)
-            .shadow(color: shadowRadius > 0 ? .black.opacity(0.24) : .clear, radius: shadowRadius, x: 0, y: 7)
+            .shadow(color: shadowRadius > 0 ? .black.opacity(0.22) : .clear, radius: shadowRadius, x: 0, y: 5)
     }
 }
 
@@ -285,7 +285,7 @@ extension View {
         tint: Color = .white,
         tintOpacity: Double = 0.055,
         borderOpacity: Double = 0.34,
-        shadowRadius: CGFloat = 14,
+        shadowRadius: CGFloat = 8,
         interactive: Bool = false
     ) -> some View {
         modifier(

@@ -2,6 +2,16 @@ import Foundation
 
 // MARK: - 书源注册表：统一搜索与「App 内直接下载」
 
+struct SourceReport: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let count: Int
+    let error: String?
+    let needsCredential: Bool
+
+    var isReady: Bool { error == nil }
+}
+
 @MainActor
 final class SourceRegistry {
     static let shared = SourceRegistry()
@@ -39,11 +49,12 @@ final class SourceRegistry {
 
     // MARK: 搜索
 
-    func search(_ rawQuery: String, page: Int = 1) async -> (items: [BookItem], errors: [String]) {
+    func search(_ rawQuery: String, page: Int = 1) async -> (items: [BookItem], errors: [String], report: [SourceReport]) {
         let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return ([], []) }
+        guard !query.isEmpty else { return ([], [], []) }
         let kinds = activeKinds
-        guard !kinds.isEmpty else { return ([], ["没有启用任何书源，去「设置 → 书源」打开一个"]) }
+        guard !kinds.isEmpty else { return ([], ["没有启用任何书源，去「设置 → 书源」打开一个"], []) }
+        var report: [SourceReport] = []
 
         var collected: [BookItem] = []
         var errors: [String] = []
@@ -62,9 +73,15 @@ final class SourceRegistry {
             }
             for await (kind, result) in group {
                 switch result {
-                case .success(let items): collected.append(contentsOf: items)
+                case .success(let items):
+                    collected.append(contentsOf: items)
+                    report.append(SourceReport(id: kind.rawValue, name: kind.shortName, count: items.count,
+                                               error: nil, needsCredential: kind.needsCredential))
                 case .failure(let error):
                     errors.append("\(kind.shortName)：\(error.localizedDescription)")
+                    report.append(SourceReport(id: kind.rawValue, name: kind.shortName, count: 0,
+                                               error: error.localizedDescription,
+                                               needsCredential: kind.needsCredential))
                 }
             }
         }
@@ -85,8 +102,15 @@ final class SourceRegistry {
                 }
                 for await (name, result) in group {
                     switch result {
-                    case .success(let items): collected.append(contentsOf: items)
-                    case .failure(let error): errors.append("\(name)：\(error.localizedDescription)")
+                    case .success(let items):
+                        collected.append(contentsOf: items)
+                        report.append(SourceReport(id: "rule:\(name)", name: name, count: items.count,
+                                                   error: nil, needsCredential: false))
+                    case .failure(let error):
+                        errors.append("\(name)：\(error.localizedDescription)")
+                        report.append(SourceReport(id: "rule:\(name)", name: name, count: 0,
+                                                   error: error.localizedDescription,
+                                                   needsCredential: false))
                     }
                 }
             }
@@ -98,7 +122,7 @@ final class SourceRegistry {
             if lhs.primaryDownloadLink == nil && rhs.primaryDownloadLink != nil { return false }
             return lhs.sourceName < rhs.sourceName
         }
-        return (sorted, errors)
+        return (sorted, errors, report)
     }
 
     private func searchOne(kind: SourceKind, query: String, page: Int) async throws -> [BookItem] {

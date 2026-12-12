@@ -8,39 +8,33 @@ struct ExploreSearchView: View {
     @Binding var selectedTab: AuraTab
 
     @State private var query: String = ""
-    @State private var selectedSourceFilter: String = "全部"
+    @State private var selectedSource: String? = nil
     @State private var selectedBook: BookItem?
-    @State private var activeWebEngine: WebSearchEngineItem?
-    @State private var showAddWebEngine: Bool = false
+    @State private var showSourceErrors: Bool = false
     @FocusState private var searchFocused: Bool
 
     private var accent: Color {
         sourceStore.currentTheme.primaryColor
     }
 
-    private var availableSources: [String] {
-        var names = ["全部"]
-        let distinct = Set(searchService.results.map { $0.sourceName })
-        names.append(contentsOf: distinct.sorted())
-        return names
-    }
-
-    private var filteredResults: [BookItem] {
-        guard selectedSourceFilter != "全部" else { return searchService.results }
-        return searchService.results.filter { $0.sourceName == selectedSourceFilter }
+    private var visibleResults: [BookItem] {
+        searchService.items(from: selectedSource)
     }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 18) {
                 headerSection
                 searchBarSection
-                webSearchStripSection
-                nativeResultsSection
+                sourceStripSection
+                if !searchService.sourceErrors.isEmpty {
+                    errorBanner
+                }
+                resultsSection
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
-            .padding(.bottom, 108)
+            .padding(.bottom, 118)
         }
         .scrollDismissesKeyboard(.interactively)
         .task {
@@ -51,20 +45,9 @@ struct ExploreSearchView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
         }
-        .sheet(item: $activeWebEngine) { engine in
-            GlassWebSearchSheet(initialEngine: engine, query: query)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
-        }
-        .sheet(isPresented: $showAddWebEngine) {
-            EditWebEngineSheet(existing: nil) { newItem in
-                sourceStore.upsertWebEngine(newItem)
-                HapticEngine.shared.play(.downloadComplete)
-            }
-        }
     }
 
-    // MARK: - Editorial Header
+    // MARK: - Header
 
     private var headerSection: some View {
         HStack(alignment: .bottom) {
@@ -72,16 +55,19 @@ struct ExploreSearchView: View {
                 Text("AuraBooks")
                     .font(.system(size: 30, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
-                Text(searchService.activeQuery.isEmpty ? "液态玻璃电子书检索 · 安娜 / Z-Library / 中文古籍" : "正在检索「\(searchService.activeQuery)」")
+                Text(searchService.activeQuery.isEmpty
+                     ? "聚合检索 · 一次问遍全部书源"
+                     : "正在聚合检索「\(searchService.activeQuery)」")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
             }
             Spacer()
             Button {
                 selectedTab = .studio
             } label: {
-                Image(systemName: "plus.circle")
-                    .font(.system(size: 18, weight: .medium))
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(accent)
                     .frame(width: 38, height: 38)
                     .liquidGlassCapsule(tint: accent, tintOpacity: 0.1)
@@ -90,7 +76,7 @@ struct ExploreSearchView: View {
         }
     }
 
-    // MARK: - Floating Liquid Glass Search Bar
+    // MARK: - Search Bar
 
     private var searchBarSection: some View {
         HStack(spacing: 10) {
@@ -98,23 +84,21 @@ struct ExploreSearchView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(searchFocused ? accent : .white.opacity(0.55))
 
-            TextField("搜索书名、作者、ISBN 或关键词...", text: $query)
+            TextField("书名 / 作者 / ISBN / 关键词", text: $query)
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 .foregroundStyle(.white)
                 .tint(accent)
                 .submitLabel(.search)
                 .focused($searchFocused)
-                .onSubmit {
-                    triggerSearch()
-                }
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .onSubmit { triggerSearch() }
 
             if !query.isEmpty {
                 Button {
                     query = ""
-                    selectedSourceFilter = "全部"
-                    Task {
-                        await searchService.search(query: "", store: sourceStore)
-                    }
+                    selectedSource = nil
+                    Task { await searchService.search(query: "", store: sourceStore) }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 15))
@@ -143,56 +127,52 @@ struct ExploreSearchView: View {
             tintOpacity: searchFocused ? 0.12 : 0.07,
             borderOpacity: searchFocused ? 0.55 : 0.36
         )
-        .animation(.easeInOut(duration: 0.2), value: searchFocused)
     }
 
-    // MARK: - Web Search Engine Quick Strip
+    // MARK: - 书源切换（永远可见，带每源命中数）
 
-    private var webSearchStripSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GlassSectionHeader(
-                title: "网页检索直达",
-                trailing: query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "点击直达网站" : "带入关键词检索"
-            )
+    private var sourceStripSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("书源")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.5))
+                Spacer()
+                if searchService.isSearching {
+                    HStack(spacing: 5) {
+                        ProgressView().controlSize(.mini).tint(accent)
+                        Text("聚合中")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(accent)
+                    }
+                } else {
+                    Text("\(searchService.results.count) 条结果")
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.4))
+                }
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(sourceStore.enabledPinnedWebEngines) { engine in
-                        Button {
-                            searchFocused = false
-                            activeWebEngine = engine
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: engine.iconSystemName)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(accent)
-                                Text(engine.name)
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(.white.opacity(0.45))
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .liquidGlassCapsule(tint: .white, tintOpacity: 0.07)
-                        }
-                        .buttonStyle(LiquidGlassButtonStyle(haptic: .searchLaunch, scale: 0.95))
+                HStack(spacing: 8) {
+                    sourceChip(name: "全部", count: searchService.results.count, nameFilter: nil)
+
+                    ForEach(sourceChips, id: \.id) { chip in
+                        sourceChip(name: chip.name, count: chip.count, nameFilter: chip.name, failed: chip.failed)
                     }
 
                     Button {
-                        showAddWebEngine = true
+                        selectedTab = .studio
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "plus")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("添加网页源")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("管理")
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(accent)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 10)
-                        .liquidGlassCapsule(tint: accent, tintOpacity: 0.12, borderOpacity: 0.45)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .liquidGlassCapsule(tint: accent, tintOpacity: 0.12, borderOpacity: 0.42)
                     }
                     .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.95))
                 }
@@ -201,74 +181,133 @@ struct ExploreSearchView: View {
         }
     }
 
-    // MARK: - Aggregated Results
+    private struct SourceChip: Hashable {
+        let id: String
+        let name: String
+        let count: Int
+        let failed: Bool
+    }
 
-    private var nativeResultsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                GlassSectionHeader(
-                    title: searchService.activeQuery.isEmpty ? "精选" : "搜索结果",
-                    trailing: searchService.isSearching ? "检索中..." : "\(filteredResults.count) 本"
-                )
+    private var sourceChips: [SourceChip] {
+        let counts = Dictionary(uniqueKeysWithValues: searchService.countsBySource.map { ($0.name, $0.count) })
+        var out: [SourceChip] = searchService.report.map {
+            SourceChip(id: $0.id, name: $0.name, count: $0.count, failed: $0.error != nil)
+        }
+        // 结果里出现、但报告里没有的源（首屏缓存等）
+        for (name, count) in counts where !out.contains(where: { $0.name == name }) {
+            out.append(SourceChip(id: "extra:\(name)", name: name, count: count, failed: false))
+        }
+        return out.sorted { lhs, rhs in
+            if lhs.failed != rhs.failed { return !lhs.failed }
+            return lhs.count > rhs.count
+        }
+    }
+
+    private func sourceChip(name: String, count: Int, nameFilter: String?, failed: Bool = false) -> some View {
+        let isSelected = selectedSource == nameFilter
+        return Button {
+            selectedSource = nameFilter
+            HapticEngine.shared.play(.pillSwitch)
+        } label: {
+            HStack(spacing: 5) {
+                if failed {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.orange.opacity(0.9))
+                }
+                Text(name)
+                    .font(.system(size: 12, weight: isSelected ? .bold : .medium, design: .rounded))
+                Text("\(count)")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .opacity(0.75)
             }
+            .foregroundStyle(isSelected ? accent : .white.opacity(0.7))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .liquidGlassCapsule(
+                tint: isSelected ? accent : .white,
+                tintOpacity: isSelected ? 0.16 : 0.05,
+                borderOpacity: isSelected ? 0.5 : 0.22
+            )
+        }
+        .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.95))
+    }
 
-            if availableSources.count > 2 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(availableSources, id: \.self) { src in
-                            let selected = selectedSourceFilter == src
-                            Button {
-                                selectedSourceFilter = src
-                            } label: {
-                                Text(src)
-                                    .font(.system(size: 12, weight: selected ? .bold : .medium, design: .rounded))
-                                    .foregroundStyle(selected ? accent : .white.opacity(0.68))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .liquidGlassCapsule(
-                                        tint: selected ? accent : .white,
-                                        tintOpacity: selected ? 0.14 : 0.04,
-                                        borderOpacity: selected ? 0.48 : 0.22
-                                    )
-                            }
-                            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.95))
-                        }
+    // MARK: - 失败原因
+
+    private var errorBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showSourceErrors.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.circle")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("\(searchService.sourceErrors.count) 个书源这次没返回")
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    Spacer()
+                    Image(systemName: showSourceErrors ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(.orange.opacity(0.85))
+            }
+            .buttonStyle(.plain)
+
+            if showSourceErrors {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(searchService.sourceErrors, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.5))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .liquidGlass(cornerRadius: 16, tintOpacity: 0.04)
+    }
+
+    // MARK: - Results
+
+    private var resultsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            GlassSectionHeader(
+                title: searchService.activeQuery.isEmpty ? "精选" : (selectedSource ?? "全部书源"),
+                trailing: searchService.isSearching ? "检索中..." : "\(visibleResults.count) 本"
+            )
 
             if searchService.isSearching && searchService.results.isEmpty {
                 VStack(spacing: 14) {
-                    ProgressView()
-                        .tint(accent)
-                        .scaleEffect(1.1)
-                    Text("正在检索全部书源...")
+                    ProgressView().tint(accent).scaleEffect(1.1)
+                    Text("正在同时检索 \(max(searchService.report.count, 1)) 个书源...")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.62))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 44)
+                .padding(.vertical, 40)
                 .liquidGlass(cornerRadius: 22)
-            } else if let errorMsg = searchService.lastError, filteredResults.isEmpty {
+            } else if visibleResults.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "text.magnifyingglass")
-                        .font(.system(size: 28, weight: .light))
+                        .font(.system(size: 26, weight: .light))
                         .foregroundStyle(accent.opacity(0.85))
-                    Text(errorMsg)
+                    Text(searchService.lastError ?? (selectedSource == nil
+                         ? "没有结果。换个关键词，或到「书源」页补一个源。"
+                         : "这个书源这次没有命中，点「全部」看其它源。"))
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 36)
+                .padding(.vertical, 34)
                 .liquidGlass(cornerRadius: 22)
             } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(filteredResults) { book in
-                        BookGlassRow(book: book, accent: accent) {
-                            selectedBook = book
-                        }
+                ForEach(visibleResults) { book in
+                    BookGlassRow(book: book, accent: accent) {
+                        selectedBook = book
                     }
                 }
             }
@@ -277,14 +316,13 @@ struct ExploreSearchView: View {
 
     private func triggerSearch() {
         searchFocused = false
-        selectedSourceFilter = "全部"
-        Task {
-            await searchService.search(query: query, store: sourceStore)
-        }
+        selectedSource = nil
+        let text = query
+        Task { await searchService.search(query: text, store: sourceStore) }
     }
 }
 
-// MARK: - Minimalist Book Row Card
+// MARK: - 结果行
 
 private struct BookGlassRow: View {
     @EnvironmentObject private var downloadManager: DownloadManager
@@ -337,7 +375,6 @@ private struct BookGlassRow: View {
                 }
 
                 Spacer(minLength: 4)
-
                 quickActionIndicator
             }
             .padding(12)
