@@ -26,8 +26,6 @@ targets:
     sources:
       - path: AuraBooks/Sources
       - path: AuraBooks/Resources/Assets.xcassets
-    info:
-      path: AuraBooks/Resources/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.aurabooks.glass.app
