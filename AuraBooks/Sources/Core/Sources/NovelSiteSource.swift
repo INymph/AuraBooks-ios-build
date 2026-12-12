@@ -36,7 +36,7 @@ final class NovelSiteSource {
         UserDefaults.standard.set(Array(ids), forKey: "aura_novel_sites_on")
     }
 
-    var customCookie: String {
+    nonisolated var customCookie: String {
         get { UserDefaults.standard.string(forKey: "aura_novel_cookie") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "aura_novel_cookie") }
     }
@@ -157,7 +157,7 @@ final class NovelSiteSource {
 
     // MARK: 工具
 
-    private func fetch(url: URL, site: NovelSite) async throws -> String {
+    nonisolated private func fetch(url: URL, site: NovelSite) async throws -> String {
         var req = URLRequest(url: url)
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
@@ -180,7 +180,7 @@ final class NovelSiteSource {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private static func jumpTarget(in html: String, base: URL) -> URL? {
+    nonisolated private static func jumpTarget(in html: String, base: URL) -> URL? {
         guard html.count < 3000 else { return nil }
         let patterns = [
             "location\\.(?:href|replace)\\(['\"]([^'\"]+)['\"]\\)",
@@ -195,7 +195,7 @@ final class NovelSiteSource {
         return nil
     }
 
-    private static func extractChapter(_ html: String) -> String? {
+    nonisolated private static func extractChapter(_ html: String) -> String? {
         for pattern in ["(?is)<div[^>]+id=\"content\"[^>]*>(.*?)</div>",
                         "(?is)<div[^>]+class=\"[^\"]*content[^\"]*\"[^>]*>(.*?)</div>",
                         "(?is)<article[^>]*>(.*?)</article>"] {
