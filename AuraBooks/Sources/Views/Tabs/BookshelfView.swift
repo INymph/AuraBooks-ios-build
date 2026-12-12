@@ -98,7 +98,7 @@ struct BookshelfView: View {
                 Task { @MainActor in
                     let outcome = downloadManager.importPicked(urls: urls)
                     if outcome.imported == 0, let first = outcome.failures.first {
-                        HapticEngine.shared.play(.error)
+                        HapticEngine.shared.play(.errorPulse)
                         downloadManager.showToast("导入失败：\(first)")
                     }
                 }
