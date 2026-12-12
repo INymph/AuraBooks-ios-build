@@ -75,6 +75,8 @@ enum BookOrigin: Hashable, Codable {
     case ctext(urn: String)
     /// 笔趣阁类：站点主机 + 书页地址，抓章节合成 TXT
     case novelSite(host: String, bookPath: String)
+    /// 规则驱动的网页书源：规则 id + 书页地址，抓章节合成 TXT
+    case webRule(ruleID: String, bookURL: String)
 
     var isDirect: Bool {
         if case .direct = self { return true }
@@ -84,7 +86,7 @@ enum BookOrigin: Hashable, Codable {
     /// 需要抓正文合成 TXT 的来源
     var isTextSource: Bool {
         switch self {
-        case .wikisource, .ctext, .novelSite: return true
+        case .wikisource, .ctext, .novelSite, .webRule: return true
         case .direct, .annas, .zlibrary: return false
         }
     }
@@ -96,7 +98,7 @@ enum BookOrigin: Hashable, Codable {
         case .zlibrary: return .zlibrary
         case .wikisource: return .wikisource
         case .ctext: return .ctext
-        case .novelSite: return .novel
+        case .novelSite, .webRule: return .novel
         }
     }
 }

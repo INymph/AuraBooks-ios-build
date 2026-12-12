@@ -25,6 +25,8 @@ struct BookSourcesSection: View {
     @State private var zlStatus: String?
 
     @State private var novelSelection: Set<String> = []
+    @State private var ruleToggles: [String: Bool] = [:]
+    @State private var ruleCookies: [String: String] = [:]
 
     private var accent: Color { sourceStore.currentTheme.primaryColor }
 
@@ -39,6 +41,7 @@ struct BookSourcesSection: View {
                 zlibraryCard
                 publicDomainCard
                 novelCard
+                webRulesCard
             }
         }
         .onAppear { Task { @MainActor in loadStored() } }
@@ -52,6 +55,9 @@ struct BookSourcesSection: View {
         zlDomain = ZLibrarySource.shared.domain
         zlCookie = ZLibrarySource.shared.cookie
         novelSelection = Set(NovelSiteSource.shared.enabledSites.map(\.id))
+        var toggles: [String: Bool] = [:]
+        for rule in WebRuleCatalog.all { toggles[rule.id] = WebRuleSource.shared.isEnabled(rule) }
+        ruleToggles = toggles
     }
 
     // MARK: 安娜
@@ -293,6 +299,89 @@ struct BookSourcesSection: View {
         }
         .padding(14)
         .liquidGlass(cornerRadius: 20, tintOpacity: 0.06)
+    }
+
+    // MARK: 规则书源（数据驱动）
+
+    private var webRulesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("扩展书源")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(WebRuleCatalog.all.count) 个")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+
+            ForEach(WebRuleCatalog.all) { rule in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(rule.name)
+                                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.white)
+                                if rule.needsChinaNetwork {
+                                    Text("需国内网络")
+                                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(.orange.opacity(0.9))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(Color.orange.opacity(0.12), in: Capsule())
+                                }
+                            }
+                            Text(rule.note)
+                                .font(.system(size: 10.5, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.45))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { ruleEnabled(rule) },
+                            set: { on in
+                                WebRuleSource.shared.setEnabled(rule, on: on)
+                                ruleToggles[rule.id] = on
+                                HapticEngine.shared.play(.pillSwitch)
+                            }
+                        ))
+                        .labelsHidden()
+                        .tint(accent)
+                    }
+
+                    if !rule.cookieKey.isEmpty && ruleEnabled(rule) {
+                        TextField("粘贴该站点的 Cookie（被拦时才需要）", text: Binding(
+                            get: { ruleCookies[rule.id] ?? WebRuleSource.shared.cookie(rule) },
+                            set: { v in
+                                ruleCookies[rule.id] = v
+                                WebRuleSource.shared.setCookie(rule, v)
+                            }
+                        ))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .liquidGlass(cornerRadius: 12, tintOpacity: 0.04)
+                    }
+                }
+            }
+
+            Text("这些源靠正则规则解析页面，站点改版会让规则失效。要我加新源，把网址发我即可（只需在 WebRuleCatalog 里加一条）。")
+                .font(.system(size: 10.5, design: .rounded))
+                .foregroundStyle(.white.opacity(0.45))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .liquidGlass(cornerRadius: 20, tintOpacity: 0.06)
+    }
+
+    @MainActor
+    private func ruleEnabled(_ rule: WebRule) -> Bool {
+        if let v = ruleToggles[rule.id] { return v }
+        return WebRuleSource.shared.isEnabled(rule)
     }
 
     // MARK: 行

@@ -69,6 +69,29 @@ final class SourceRegistry {
             }
         }
 
+        // 规则驱动的网页书源（数据驱动，加源只改 WebRuleCatalog）
+        let rules = WebRuleSource.shared.activeRules
+        if !rules.isEmpty {
+            await withTaskGroup(of: (String, Result<[BookItem], Error>).self) { group in
+                for rule in rules {
+                    group.addTask { [weak self] in
+                        guard let self else { return (rule.name, .success([])) }
+                        do {
+                            return (rule.name, .success(try await WebRuleSource.shared.search(query, rule: rule, page: page)))
+                        } catch {
+                            return (rule.name, .failure(error))
+                        }
+                    }
+                }
+                for await (name, result) in group {
+                    switch result {
+                    case .success(let items): collected.append(contentsOf: items)
+                    case .failure(let error): errors.append("\(name)：\(error.localizedDescription)")
+                    }
+                }
+            }
+        }
+
         // 直链优先，其次按来源
         let sorted = collected.sorted { lhs, rhs in
             if lhs.primaryDownloadLink != nil && rhs.primaryDownloadLink == nil { return true }
@@ -160,6 +183,12 @@ final class SourceRegistry {
 
         case .novelSite(let host, let path):
             return try await NovelSiteSource.shared.buildText(host: host, bookPath: path)
+
+        case .webRule(let ruleID, let bookURL):
+            guard let rule = WebRuleCatalog.rule(id: ruleID) else {
+                throw SourceError.parse("这条规则已经不存在了")
+            }
+            return try await WebRuleSource.shared.buildText(rule: rule, bookURL: bookURL)
         }
     }
 
