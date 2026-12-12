@@ -10,6 +10,8 @@ struct BookDetailSheet: View {
     @State private var activeWebContext: WebLaunchContext?
     @State private var readingBook: DownloadedBook?
     @State private var shareFileURL: URL?
+    @State private var resolving = false
+    @State private var notice: String?
 
     struct WebLaunchContext: Identifiable {
         let id = UUID()
@@ -169,6 +171,25 @@ struct BookDetailSheet: View {
                 ActivityShareSheet(items: [shareFileURL])
             }
         }
+        .overlay(alignment: .bottom) {
+            if let notice {
+                Text(notice)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .liquidGlassCapsule(tint: .white, tintOpacity: 0.12)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 26)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .task {
+                        try? await Task.sleep(nanoseconds: 2_600_000_000)
+                        withAnimation(.easeOut(duration: 0.25)) { self.notice = nil }
+                    }
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: notice)
     }
 
     @ViewBuilder
@@ -177,18 +198,42 @@ struct BookDetailSheet: View {
         let progress = downloadManager.progress(for: link.url)
 
         Button {
-            if !link.format.isDirectDownloadable {
-                let fallbackEngine = sourceStore.enabledWebEngines.first
-                    ?? WebSearchEngineItem(name: book.sourceName, urlTemplate: link.url.absoluteString)
-                activeWebContext = WebLaunchContext(
-                    engine: fallbackEngine,
-                    query: book.title,
-                    overrideURL: link.url
-                )
-            } else if let localBook {
+            if let localBook {
                 readingBook = localBook
-            } else if progress == nil {
-                downloadManager.startDownload(book: book, link: link)
+                return
+            }
+            guard progress == nil, !resolving else { return }
+
+            if book.origin.isDirect {
+                if !link.format.isDirectDownloadable {
+                    let fallbackEngine = sourceStore.enabledWebEngines.first
+                        ?? WebSearchEngineItem(name: book.sourceName, urlTemplate: link.url.absoluteString)
+                    activeWebContext = WebLaunchContext(
+                        engine: fallbackEngine,
+                        query: book.title,
+                        overrideURL: link.url
+                    )
+                } else {
+                    downloadManager.startDownload(book: book, link: link)
+                }
+                return
+            }
+
+            // 原生书源：解析 → 直接落盘，不跳浏览器
+            resolving = true
+            Task {
+                do {
+                    let outcome = try await SourceRegistry.shared.beginDownload(book, manager: downloadManager)
+                    switch outcome {
+                    case .started(let note), .imported(let note):
+                        notice = note
+                    }
+                    HapticEngine.shared.play(.downloadComplete)
+                } catch {
+                    notice = error.localizedDescription
+                    HapticEngine.shared.play(.errorPulse)
+                }
+                resolving = false
             }
         } label: {
             HStack(spacing: 12) {
@@ -200,7 +245,15 @@ struct BookDetailSheet: View {
                     .background(link.format.badgeColor.opacity(0.16), in: Capsule())
 
                 VStack(alignment: .leading, spacing: 2) {
-                    if !link.format.isDirectDownloadable {
+                    if resolving {
+                        Text("正在解析下载地址…")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                    } else if !book.origin.isDirect {
+                        Text(book.origin.isTextSource ? "合成 TXT 并存入书架" : "在 App 内直接下载")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                    } else if !link.format.isDirectDownloadable {
                         Text("在内置浏览器中打开原网页")
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)

@@ -29,8 +29,8 @@ struct StudioSettingsView: View {
                         .foregroundStyle(.white.opacity(0.55))
                 }
 
+                BookSourcesSection()
                 webEnginesSection
-                nativeAndOPDSSection
                 hapticsStudioSection
                 themeSection
                 backupSection
@@ -159,86 +159,6 @@ struct StudioSettingsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
                     .liquidGlass(cornerRadius: 18, tint: accent, tintOpacity: 0.11, borderOpacity: 0.45)
-                }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
-            }
-        }
-    }
-
-    // MARK: - 2. Native APIs & OPDS
-
-    private var nativeAndOPDSSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GlassSectionHeader(title: "原生开放书源与 OPDS 书库")
-
-            VStack(spacing: 10) {
-                toggleCard(
-                    title: "Project Gutenberg (Gutendex)",
-                    subtitle: "经典公版英文与多语种 EPUB 直链",
-                    isOn: $sourceStore.enableGutenberg
-                )
-
-                toggleCard(
-                    title: "Open Library + Internet Archive",
-                    subtitle: "开放图书馆检索与公开档案直链",
-                    isOn: $sourceStore.enableOpenLibrary
-                )
-
-                ForEach($sourceStore.opdsSources) { $opds in
-                    HStack(spacing: 12) {
-                        Button {
-                            editingOPDS = opds
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(opds.name)
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                Text(opds.feedURL)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(.white.opacity(0.45))
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                        }
-                        .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.98))
-
-                        Toggle("", isOn: $opds.isEnabled)
-                            .labelsHidden()
-                            .tint(accent)
-                            .onChange(of: opds.isEnabled) { _ in
-                                HapticEngine.shared.play(.pillSwitch)
-                            }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .liquidGlass(cornerRadius: 18, tintOpacity: 0.05)
-                    .contextMenu {
-                        Button {
-                            editingOPDS = opds
-                        } label: {
-                            Label("编辑 OPDS 书源", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
-                            sourceStore.deleteOPDSSource(id: opds.id)
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-                    }
-                }
-
-                Button {
-                    showNewOPDS = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "server.rack")
-                            .font(.system(size: 14))
-                        Text("添加 OPDS 书库（Calibre-Web / Kavita 等）")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundStyle(.white.opacity(0.88))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-                    .liquidGlass(cornerRadius: 18, tintOpacity: 0.06)
                 }
                 .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
             }

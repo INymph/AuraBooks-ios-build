@@ -89,6 +89,32 @@ struct BookItem: Identifiable, Hashable {
     let language: String?
     let year: String?
     let popularityNote: String?
+    /// 来源出处：默认直链，安娜 / Z-Library / 维基文库 / ctext / 小说站各有专用下载流程
+    let origin: BookOrigin
+
+    init(id: String,
+         title: String,
+         author: String,
+         summary: String,
+         coverURL: URL?,
+         links: [BookDownloadLink],
+         sourceName: String,
+         language: String?,
+         year: String?,
+         popularityNote: String?,
+         origin: BookOrigin = .direct) {
+        self.id = id
+        self.title = title
+        self.author = author
+        self.summary = summary
+        self.coverURL = coverURL
+        self.links = links
+        self.sourceName = sourceName
+        self.language = language
+        self.year = year
+        self.popularityNote = popularityNote
+        self.origin = origin
+    }
 
     var primaryDownloadLink: BookDownloadLink? {
         links.first(where: { $0.format == .epub })

@@ -5,8 +5,6 @@ import SwiftUI
 final class SourceStore: ObservableObject {
     static let shared = SourceStore()
 
-    @AppStorage("aura_enable_gutenberg") var enableGutenberg: Bool = true
-    @AppStorage("aura_enable_openlibrary") var enableOpenLibrary: Bool = true
     @AppStorage("aura_glass_theme") var themeRaw: String = GlassAuraTheme.cyanFrost.rawValue
 
     @Published var webEngines: [WebSearchEngineItem] = [] {
@@ -100,8 +98,6 @@ final class SourceStore: ObservableObject {
     func resetDefaults() {
         webEngines = Self.defaultWebEngines
         opdsSources = Self.defaultOPDSSources
-        enableGutenberg = true
-        enableOpenLibrary = true
     }
 
     // MARK: - JSON Backup Export / Import
@@ -148,14 +144,6 @@ final class SourceStore: ObservableObject {
             isPinned: true
         ),
         WebSearchEngineItem(
-            name: "Open Library",
-            urlTemplate: "https://openlibrary.org/search?q={q}",
-            iconSystemName: "books.vertical",
-            subtitle: "开放图书馆目录检索",
-            isEnabled: true,
-            isPinned: true
-        ),
-        WebSearchEngineItem(
             name: "豆瓣读书",
             urlTemplate: "https://m.douban.com/search/?query={q}&type=1001",
             iconSystemName: "text.book.closed",
@@ -173,12 +161,5 @@ final class SourceStore: ObservableObject {
         )
     ]
 
-    static let defaultOPDSSources: [OPDSSourceItem] = [
-        OPDSSourceItem(
-            name: "Standard Ebooks",
-            feedURL: "https://standardebooks.org/feeds/opds/all",
-            searchTemplate: "https://standardebooks.org/feeds/opds/all?query={q}",
-            isEnabled: true
-        )
-    ]
+    static let defaultOPDSSources: [OPDSSourceItem] = []
 }

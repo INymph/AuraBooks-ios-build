@@ -72,7 +72,7 @@ struct ExploreSearchView: View {
                 Text("AuraBooks")
                     .font(.system(size: 30, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
-                Text(searchService.activeQuery.isEmpty ? "液态玻璃电子书检索 · 开放书库与网页直达" : "正在检索「\(searchService.activeQuery)」")
+                Text(searchService.activeQuery.isEmpty ? "液态玻璃电子书检索 · 安娜 / Z-Library / 中文古籍" : "正在检索「\(searchService.activeQuery)」")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.55))
             }
@@ -201,13 +201,13 @@ struct ExploreSearchView: View {
         }
     }
 
-    // MARK: - Native Open API & OPDS Results
+    // MARK: - Aggregated Results
 
     private var nativeResultsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 GlassSectionHeader(
-                    title: searchService.activeQuery.isEmpty ? "经典公版精选" : "开放书库结果",
+                    title: searchService.activeQuery.isEmpty ? "精选" : "搜索结果",
                     trailing: searchService.isSearching ? "检索中..." : "\(filteredResults.count) 本"
                 )
             }
@@ -242,7 +242,7 @@ struct ExploreSearchView: View {
                     ProgressView()
                         .tint(accent)
                         .scaleEffect(1.1)
-                    Text("正在聚合开放书库与 OPDS 目录...")
+                    Text("正在检索全部书源...")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.62))
                 }

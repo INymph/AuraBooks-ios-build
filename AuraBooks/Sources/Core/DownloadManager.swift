@@ -96,7 +96,7 @@ final class DownloadManager: ObservableObject {
         }
     }
 
-    func startDownload(book: BookItem, link: BookDownloadLink) {
+    func startDownload(book: BookItem, link: BookDownloadLink, httpHeaders: [String: String] = [:]) {
         let key = link.url.absoluteString
         guard activeTasks[key] == nil else { return }
 
@@ -105,7 +105,16 @@ final class DownloadManager: ObservableObject {
         activeMeta[key] = (book, link)
         HapticEngine.shared.play(.downloadStart)
 
-        let task = urlSession.downloadTask(with: link.url)
+        let task: URLSessionDownloadTask
+        if httpHeaders.isEmpty {
+            task = urlSession.downloadTask(with: link.url)
+        } else {
+            var request = URLRequest(url: link.url)
+            for (name, value) in httpHeaders { request.setValue(value, forHTTPHeaderField: name) }
+            request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                             forHTTPHeaderField: "User-Agent")
+            task = urlSession.downloadTask(with: request)
+        }
         task.taskDescription = key
         task.resume()
     }
