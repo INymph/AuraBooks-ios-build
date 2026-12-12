@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct BookshelfView: View {
     @EnvironmentObject private var sourceStore: SourceStore
@@ -50,6 +49,7 @@ struct BookshelfView: View {
                                 progress: readingProgressStore.progress(for: book.id),
                                 accent: accent
                             ) {
+                                HapticEngine.shared.play(.glassTap)
                                 activeReadingBook = book
                             } onShare: {
                                 selectedShareBook = book
@@ -69,6 +69,7 @@ struct BookshelfView: View {
                                 progress: readingProgressStore.progress(for: book.id),
                                 accent: accent
                             ) {
+                                HapticEngine.shared.play(.glassTap)
                                 activeReadingBook = book
                             } onShare: {
                                 selectedShareBook = book
@@ -86,14 +87,14 @@ struct BookshelfView: View {
             .padding(.top, 14)
             .padding(.bottom, 108)
         }
-        .fileImporter(
-            isPresented: $showImporter,
-            allowedContentTypes: [.epub, .pdf, .plainText, .data],
-            allowsMultipleSelection: true
-        ) { result in
-            if case .success(let urls) = result {
-                for url in urls {
-                    downloadManager.importExternalFile(from: url, sourceName: "本地文件导入")
+        .sheet(isPresented: $showImporter) {
+            DocumentPickerSheet { urls in
+                showImporter = false
+                guard !urls.isEmpty else { return }
+                Task {
+                    for url in urls {
+                        await downloadManager.importExternalFileAsync(from: url, sourceName: "本地文件导入")
+                    }
                 }
             }
         }
@@ -123,7 +124,8 @@ struct BookshelfView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    HapticEngine.shared.play(.pillSwitch)
+                    withAnimation(.easeOut(duration: 0.2)) {
                         isGridLayout.toggle()
                     }
                 } label: {
@@ -133,9 +135,10 @@ struct BookshelfView: View {
                         .frame(width: 36, height: 36)
                         .liquidGlassCapsule(tintOpacity: 0.08)
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.92))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.92))
 
                 Button {
+                    HapticEngine.shared.play(.glassTap)
                     showImporter = true
                 } label: {
                     Image(systemName: "plus")
@@ -144,7 +147,7 @@ struct BookshelfView: View {
                         .frame(width: 36, height: 36)
                         .liquidGlassCapsule(tint: accent, tintOpacity: 0.14)
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.92))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.92))
             }
         }
     }
@@ -160,12 +163,13 @@ struct BookshelfView: View {
                 .tint(accent)
             if !shelfQuery.isEmpty {
                 Button {
+                    HapticEngine.shared.play(.softTick)
                     shelfQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.white.opacity(0.45))
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.9))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.9))
             }
         }
         .padding(.horizontal, 14)
@@ -183,7 +187,7 @@ struct BookshelfView: View {
                 .font(.system(size: 16, weight: .semibold, design: .serif))
                 .foregroundStyle(.white)
 
-            Text("在「探索」页下载电子书、通过网页检索拦截下载，或点击右上角「+」导入本地 EPUB / PDF 文件。")
+            Text("在「探索」页下载电子书、通过网页检索拦截下载，或点击下方按钮导入手机本地 EPUB / PDF / TXT 文件。")
                 .font(.system(size: 13, design: .rounded))
                 .foregroundStyle(.white.opacity(0.62))
                 .multilineTextAlignment(.center)
@@ -191,6 +195,7 @@ struct BookshelfView: View {
 
             if shelfQuery.isEmpty {
                 Button {
+                    HapticEngine.shared.play(.glassTap)
                     showImporter = true
                 } label: {
                     Text("导入本地电子书")
@@ -200,14 +205,14 @@ struct BookshelfView: View {
                         .padding(.vertical, 10)
                         .background(accent, in: Capsule())
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.95))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
                 .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
         .padding(.horizontal, 20)
-        .liquidGlass(cornerRadius: 24)
+        .liquidGlassCard(cornerRadius: 24)
     }
 }
 
@@ -263,9 +268,9 @@ private struct ShelfGridCard: View {
                 }
             }
             .padding(10)
-            .liquidGlass(cornerRadius: 20, tintOpacity: 0.055)
+            .liquidGlassCard(cornerRadius: 20, tintOpacity: 0.055)
         }
-        .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.97))
+        .buttonStyle(LiquidGlassButtonStyle(scale: 0.97))
         .contextMenu {
             Button(action: onRead) {
                 Label("软件内直接阅读", systemImage: "book.fill")
@@ -327,9 +332,9 @@ private struct ShelfListRow: View {
                     .foregroundStyle(accent)
             }
             .padding(12)
-            .liquidGlass(cornerRadius: 18, tintOpacity: 0.055)
+            .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.055)
         }
-        .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
+        .buttonStyle(LiquidGlassButtonStyle(scale: 0.98))
         .contextMenu {
             Button(action: onRead) {
                 Label("软件内直接阅读", systemImage: "book.fill")

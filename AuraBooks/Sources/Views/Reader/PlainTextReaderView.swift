@@ -3,12 +3,12 @@ import SwiftUI
 private struct TextChapterChunk: Identifiable, Equatable {
     let id: Int
     let title: String
-    let content: String
+    let paragraphs: [String]
 }
 
 struct PlainTextReaderView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var progressStore = ReadingProgressStore.shared
+    @ObservedObject private var settings = ReaderSettingsStore.shared
 
     let book: DownloadedBook
     let isFB2: Bool
@@ -23,7 +23,7 @@ struct PlainTextReaderView: View {
     @State private var showTypography: Bool = false
     @State private var showShare: Bool = false
 
-    private var theme: ReaderTheme { progressStore.currentTheme }
+    private var theme: ReaderTheme { settings.currentTheme }
 
     private var currentTitle: String {
         guard chapters.indices.contains(currentChapterIndex) else { return book.title }
@@ -60,48 +60,48 @@ struct PlainTextReaderView: View {
             } else if chapters.indices.contains(currentChapterIndex) {
                 ScrollViewReader { proxy in
                     ScrollView(showsIndicators: true) {
-                        VStack(alignment: .leading, spacing: 18) {
+                        LazyVStack(alignment: .leading, spacing: 14) {
                             Color.clear
                                 .frame(height: 1)
                                 .id("chapter_top")
 
                             Text(chapters[currentChapterIndex].title)
                                 .font(.system(
-                                    size: progressStore.fontSize + 4,
+                                    size: settings.fontSize + 4,
                                     weight: .bold,
-                                    design: progressStore.useSerif ? .serif : .rounded
+                                    design: settings.useSerif ? .serif : .rounded
                                 ))
                                 .foregroundStyle(theme.textColor)
                                 .padding(.top, 74)
+                                .padding(.bottom, 6)
 
-                            Text(chapters[currentChapterIndex].content)
-                                .font(.system(
-                                    size: progressStore.fontSize,
-                                    weight: .regular,
-                                    design: progressStore.useSerif ? .serif : .rounded
-                                ))
-                                .lineSpacing(CGFloat(progressStore.fontSize * (progressStore.lineHeight - 1.0)))
-                                .foregroundStyle(theme.textColor.opacity(0.94))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            ForEach(Array(chapters[currentChapterIndex].paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                                Text(paragraph)
+                                    .font(.system(
+                                        size: settings.fontSize,
+                                        weight: .regular,
+                                        design: settings.useSerif ? .serif : .rounded
+                                    ))
+                                    .lineSpacing(CGFloat(settings.fontSize * (settings.lineHeight - 1.0)))
+                                    .foregroundStyle(theme.textColor.opacity(0.94))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
 
                             bottomInlinePager
-                                .padding(.top, 24)
+                                .padding(.top, 20)
                                 .padding(.bottom, 92)
                         }
                         .padding(.horizontal, 22)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        withAnimation(.easeOut(duration: 0.2)) {
                             showChrome.toggle()
                         }
                         HapticEngine.shared.play(.softTick)
                     }
                     .onChange(of: currentChapterIndex) { _ in
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo("chapter_top", anchor: .top)
-                        }
+                        proxy.scrollTo("chapter_top", anchor: .top)
                     }
                 }
             }
@@ -129,7 +129,7 @@ struct PlainTextReaderView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                .transition(.opacity)
             }
         }
         .preferredColorScheme(theme.isDark ? .dark : .light)
@@ -157,6 +157,7 @@ struct PlainTextReaderView: View {
                             ForEach(chapters) { chap in
                                 let isCurrent = chap.id == currentChapterIndex
                                 Button {
+                                    HapticEngine.shared.play(.pillSwitch)
                                     selectChapter(chap.id)
                                     showTOC = false
                                 } label: {
@@ -173,9 +174,9 @@ struct PlainTextReaderView: View {
                                     }
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 12)
-                                    .liquidGlass(cornerRadius: 14, tint: isCurrent ? theme.accentColor : .white, tintOpacity: isCurrent ? 0.14 : 0.04)
+                                    .liquidGlassCard(cornerRadius: 14, tint: isCurrent ? theme.accentColor : .white, tintOpacity: isCurrent ? 0.14 : 0.04)
                                 }
-                                .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.98))
+                                .buttonStyle(LiquidGlassButtonStyle(scale: 0.98))
                             }
                         }
                         .padding(.horizontal, 18)
@@ -196,6 +197,7 @@ struct PlainTextReaderView: View {
         HStack(spacing: 12) {
             if currentChapterIndex > 0 {
                 Button {
+                    HapticEngine.shared.play(.pillSwitch)
                     selectChapter(currentChapterIndex - 1)
                 } label: {
                     Text("← 上一章")
@@ -205,11 +207,12 @@ struct PlainTextReaderView: View {
                         .padding(.vertical, 12)
                         .background(theme.textColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.96))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.96))
             }
 
             if currentChapterIndex + 1 < chapters.count {
                 Button {
+                    HapticEngine.shared.play(.pillSwitch)
                     selectChapter(currentChapterIndex + 1)
                 } label: {
                     Text("下一章 →")
@@ -219,7 +222,7 @@ struct PlainTextReaderView: View {
                         .padding(.vertical, 12)
                         .background(theme.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.96))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.96))
             }
         }
     }
@@ -231,6 +234,7 @@ struct PlainTextReaderView: View {
 
         return HStack(spacing: 12) {
             Button {
+                HapticEngine.shared.play(.pillSwitch)
                 selectChapter(currentChapterIndex - 1)
             } label: {
                 HStack(spacing: 4) {
@@ -243,7 +247,7 @@ struct PlainTextReaderView: View {
                 .padding(.vertical, 8)
             }
             .disabled(currentChapterIndex <= 0)
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.94))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
 
             Spacer()
 
@@ -254,6 +258,7 @@ struct PlainTextReaderView: View {
             Spacer()
 
             Button {
+                HapticEngine.shared.play(.pillSwitch)
                 selectChapter(currentChapterIndex + 1)
             } label: {
                 HStack(spacing: 4) {
@@ -266,7 +271,7 @@ struct PlainTextReaderView: View {
                 .padding(.vertical, 8)
             }
             .disabled(currentChapterIndex + 1 >= total)
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.94))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -280,7 +285,7 @@ struct PlainTextReaderView: View {
     private func selectChapter(_ index: Int) {
         guard chapters.indices.contains(index) else { return }
         currentChapterIndex = index
-        progressStore.updateProgress(
+        ReadingProgressStore.shared.updateProgress(
             bookId: book.id,
             chapterIndex: index,
             scrollRatio: 0.5,
@@ -309,11 +314,11 @@ struct PlainTextReaderView: View {
         }
 
         chapters = parsed
-        if let saved = progressStore.progress(for: book.id),
+        if let saved = ReadingProgressStore.shared.progress(for: book.id),
            parsed.indices.contains(saved.chapterIndex) {
             currentChapterIndex = saved.chapterIndex
         } else {
-            progressStore.updateProgress(
+            ReadingProgressStore.shared.updateProgress(
                 bookId: book.id,
                 chapterIndex: 0,
                 scrollRatio: 0.1,
@@ -378,7 +383,6 @@ struct PlainTextReaderView: View {
 
         var result: [TextChapterChunk] = []
 
-        // Preface before first heading
         let firstLoc = matches[0].range.location
         if firstLoc > 0 {
             let preface = nsText.substring(to: firstLoc).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -399,7 +403,7 @@ struct PlainTextReaderView: View {
             if body.count > 18_000 {
                 result.append(contentsOf: chunkText(body, baseTitle: title, startIndex: result.count))
             } else {
-                result.append(TextChapterChunk(id: result.count, title: title, content: body))
+                result.append(TextChapterChunk(id: result.count, title: title, paragraphs: toParagraphs(body)))
             }
         }
 
@@ -409,7 +413,7 @@ struct PlainTextReaderView: View {
     private nonisolated static func chunkText(_ text: String, baseTitle: String, startIndex: Int) -> [TextChapterChunk] {
         let maxChars = 10_000
         if text.count <= maxChars {
-            return [TextChapterChunk(id: startIndex, title: baseTitle, content: text)]
+            return [TextChapterChunk(id: startIndex, title: baseTitle, paragraphs: toParagraphs(text))]
         }
 
         var chunks: [TextChapterChunk] = []
@@ -422,7 +426,7 @@ struct PlainTextReaderView: View {
                 let slice = String(text[currentStart..<text.endIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !slice.isEmpty {
                     let label = part == 1 ? baseTitle : "\(baseTitle)（\(part)）"
-                    chunks.append(TextChapterChunk(id: startIndex + chunks.count, title: label, content: slice))
+                    chunks.append(TextChapterChunk(id: startIndex + chunks.count, title: label, paragraphs: toParagraphs(slice)))
                 }
                 break
             }
@@ -434,11 +438,18 @@ struct PlainTextReaderView: View {
             let slice = String(text[currentStart..<splitIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
             if !slice.isEmpty {
                 let label = "\(baseTitle)（\(part)）"
-                chunks.append(TextChapterChunk(id: startIndex + chunks.count, title: label, content: slice))
+                chunks.append(TextChapterChunk(id: startIndex + chunks.count, title: label, paragraphs: toParagraphs(slice)))
                 part += 1
             }
             currentStart = splitIndex
         }
         return chunks
+    }
+
+    private nonisolated static func toParagraphs(_ body: String) -> [String] {
+        body
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 }

@@ -8,20 +8,25 @@ private struct PDFOutlineEntry: Identifiable {
     let depth: Int
 }
 
+private struct PDFPageJump: Equatable {
+    let id = UUID()
+    let pageIndex: Int
+}
+
 struct PDFKitReaderView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var progressStore = ReadingProgressStore.shared
     @EnvironmentObject private var sourceStore: SourceStore
 
     let book: DownloadedBook
 
     @State private var document: PDFDocument?
+    @State private var isLoading: Bool = true
     @State private var outlines: [PDFOutlineEntry] = []
     @State private var currentPage: Int = 0
     @State private var totalPages: Int = 1
     @State private var sliderValue: Double = 1
     @State private var isPagedMode: Bool = false
-    @State private var requestedPage: Int?
+    @State private var pageJump: PDFPageJump?
 
     @State private var showChrome: Bool = true
     @State private var showTOC: Bool = false
@@ -34,15 +39,26 @@ struct PDFKitReaderView: View {
             Color(red: 0.04, green: 0.05, blue: 0.09)
                 .ignoresSafeArea()
 
-            if let document {
+            if isLoading {
+                VStack(spacing: 14) {
+                    ProgressView()
+                        .tint(accent)
+                        .scaleEffect(1.15)
+                    Text("正在打开 PDF 文档...")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+            } else if let document {
                 PDFViewRepresentable(
                     document: document,
                     isPagedMode: isPagedMode,
-                    requestedPage: $requestedPage,
+                    pageJump: pageJump,
                     onPageChanged: { pageIndex in
-                        currentPage = pageIndex
-                        sliderValue = Double(pageIndex + 1)
-                        progressStore.updateProgress(
+                        if currentPage != pageIndex {
+                            currentPage = pageIndex
+                            sliderValue = Double(pageIndex + 1)
+                        }
+                        ReadingProgressStore.shared.updateProgress(
                             bookId: book.id,
                             chapterIndex: pageIndex,
                             scrollRatio: 1.0,
@@ -51,7 +67,7 @@ struct PDFKitReaderView: View {
                         )
                     },
                     onTapToggleChrome: {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        withAnimation(.easeOut(duration: 0.2)) {
                             showChrome.toggle()
                         }
                         HapticEngine.shared.play(.softTick)
@@ -96,16 +112,16 @@ struct PDFKitReaderView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                .transition(.opacity)
             }
         }
         .preferredColorScheme(.dark)
-        .onAppear {
-            loadPDF()
+        .task {
+            await loadPDFAsync()
         }
         .sheet(isPresented: $showTOC) {
             PDFTOCSheet(entries: outlines, currentPage: currentPage, accent: accent) { targetPage in
-                requestedPage = targetPage
+                pageJump = PDFPageJump(pageIndex: targetPage)
                 showTOC = false
             }
         }
@@ -130,7 +146,7 @@ struct PDFKitReaderView: View {
                     ) { editing in
                         if !editing {
                             let target = max(0, min(totalPages - 1, Int(sliderValue) - 1))
-                            requestedPage = target
+                            pageJump = PDFPageJump(pageIndex: target)
                             HapticEngine.shared.play(.pillSwitch)
                         }
                     }
@@ -146,7 +162,8 @@ struct PDFKitReaderView: View {
             HStack(spacing: 12) {
                 Button {
                     if currentPage > 0 {
-                        requestedPage = currentPage - 1
+                        pageJump = PDFPageJump(pageIndex: currentPage - 1)
+                        HapticEngine.shared.play(.softTick)
                     }
                 } label: {
                     HStack(spacing: 4) {
@@ -157,12 +174,13 @@ struct PDFKitReaderView: View {
                     .foregroundStyle(currentPage > 0 ? .white : .white.opacity(0.3))
                 }
                 .disabled(currentPage <= 0)
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.94))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
 
                 Spacer()
 
                 Button {
                     isPagedMode.toggle()
+                    HapticEngine.shared.play(.pillSwitch)
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: isPagedMode ? "book.pages" : "scroll")
@@ -174,13 +192,14 @@ struct PDFKitReaderView: View {
                     .padding(.vertical, 5)
                     .background(accent.opacity(0.15), in: Capsule())
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.94))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
 
                 Spacer()
 
                 Button {
                     if currentPage + 1 < totalPages {
-                        requestedPage = currentPage + 1
+                        pageJump = PDFPageJump(pageIndex: currentPage + 1)
+                        HapticEngine.shared.play(.softTick)
                     }
                 } label: {
                     HStack(spacing: 4) {
@@ -191,7 +210,7 @@ struct PDFKitReaderView: View {
                     .foregroundStyle(currentPage + 1 < totalPages ? accent : .white.opacity(0.3))
                 }
                 .disabled(currentPage + 1 >= totalPages)
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.94))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
             }
         }
         .padding(.horizontal, 16)
@@ -199,26 +218,36 @@ struct PDFKitReaderView: View {
         .liquidGlass(cornerRadius: 22, tint: .white, tintOpacity: 0.08)
     }
 
-    private func loadPDF() {
-        guard let doc = PDFDocument(url: book.fileURL) else { return }
-        document = doc
-        totalPages = max(doc.pageCount, 1)
+    private func loadPDFAsync() async {
+        let fileURL = book.fileURL
+        let result = await Task.detached(priority: .userInitiated) { () -> (PDFDocument?, [PDFOutlineEntry]) in
+            guard let doc = PDFDocument(url: fileURL) else { return (nil, []) }
+            var collected: [PDFOutlineEntry] = []
+            if let root = doc.outlineRoot {
+                Self.collectOutline(node: root, depth: 0, doc: doc, into: &collected)
+            }
+            return (doc, collected)
+        }.value
 
-        if let saved = progressStore.progress(for: book.id),
-           saved.chapterIndex >= 0 && saved.chapterIndex < doc.pageCount {
-            currentPage = saved.chapterIndex
-            sliderValue = Double(saved.chapterIndex + 1)
-            requestedPage = saved.chapterIndex
+        isLoading = false
+        guard let doc = result.0 else {
+            HapticEngine.shared.play(.errorPulse)
+            return
         }
 
-        if let root = doc.outlineRoot {
-            var collected: [PDFOutlineEntry] = []
-            collectOutline(node: root, depth: 0, doc: doc, into: &collected)
-            outlines = collected
+        document = doc
+        outlines = result.1
+        totalPages = max(doc.pageCount, 1)
+
+        if let saved = ReadingProgressStore.shared.progress(for: book.id),
+           saved.chapterIndex > 0 && saved.chapterIndex < doc.pageCount {
+            currentPage = saved.chapterIndex
+            sliderValue = Double(saved.chapterIndex + 1)
+            pageJump = PDFPageJump(pageIndex: saved.chapterIndex)
         }
     }
 
-    private func collectOutline(node: PDFOutline, depth: Int, doc: PDFDocument, into list: inout [PDFOutlineEntry]) {
+    private nonisolated static func collectOutline(node: PDFOutline, depth: Int, doc: PDFDocument, into list: inout [PDFOutlineEntry]) {
         for i in 0..<node.numberOfChildren {
             guard let child = node.child(at: i) else { continue }
             if let label = child.label?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -265,6 +294,7 @@ private struct PDFTOCSheet: View {
                         ForEach(entries) { entry in
                             let isCurrent = entry.pageIndex == currentPage
                             Button {
+                                HapticEngine.shared.play(.pillSwitch)
                                 onSelect(entry.pageIndex)
                             } label: {
                                 HStack {
@@ -281,9 +311,9 @@ private struct PDFTOCSheet: View {
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 11)
-                                .liquidGlass(cornerRadius: 14, tint: isCurrent ? accent : .white, tintOpacity: isCurrent ? 0.14 : 0.04)
+                                .liquidGlassCard(cornerRadius: 14, tint: isCurrent ? accent : .white, tintOpacity: isCurrent ? 0.14 : 0.04)
                             }
-                            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.98))
+                            .buttonStyle(LiquidGlassButtonStyle(scale: 0.98))
                         }
                     }
                     .padding(.horizontal, 18)
@@ -294,12 +324,12 @@ private struct PDFTOCSheet: View {
     }
 }
 
-// MARK: - PDFView UIViewRepresentable
+// MARK: - PDFView UIViewRepresentable (Loop-Safe)
 
 private struct PDFViewRepresentable: UIViewRepresentable {
     let document: PDFDocument
     let isPagedMode: Bool
-    @Binding var requestedPage: Int?
+    let pageJump: PDFPageJump?
 
     let onPageChanged: (Int) -> Void
     let onTapToggleChrome: () -> Void
@@ -317,6 +347,11 @@ private struct PDFViewRepresentable: UIViewRepresentable {
         context.coordinator.lastPagedMode = isPagedMode
         context.coordinator.observe(pdfView: pdfView)
 
+        if let jump = pageJump, let page = document.page(at: jump.pageIndex) {
+            context.coordinator.lastHandledJumpId = jump.id
+            pdfView.go(to: page)
+        }
+
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap))
         tap.cancelsTouchesInView = false
         pdfView.addGestureRecognizer(tap)
@@ -330,12 +365,11 @@ private struct PDFViewRepresentable: UIViewRepresentable {
             applyLayout(to: pdfView, paged: isPagedMode)
         }
 
-        if let targetIdx = requestedPage,
-           let page = document.page(at: targetIdx) {
+        if let jump = pageJump,
+           context.coordinator.lastHandledJumpId != jump.id,
+           let page = document.page(at: jump.pageIndex) {
+            context.coordinator.lastHandledJumpId = jump.id
             pdfView.go(to: page)
-            DispatchQueue.main.async {
-                self.requestedPage = nil
-            }
         }
     }
 
@@ -353,6 +387,7 @@ private struct PDFViewRepresentable: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         var lastPagedMode: Bool = false
+        var lastHandledJumpId: UUID?
         private weak var pdfView: PDFView?
         private var observer: NSObjectProtocol?
         private let onPageChanged: (Int) -> Void

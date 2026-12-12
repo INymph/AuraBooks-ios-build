@@ -40,80 +40,66 @@ enum HapticWaveform: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - CoreHaptics + UIKit Fallback Engine
+// MARK: - Off-Main-Thread CoreHaptics Worker
 
-@MainActor
-final class HapticEngine: ObservableObject {
-    static let shared = HapticEngine()
+private final class CoreHapticsWorker: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "dev.aurabooks.haptics", qos: .userInteractive)
+    private var engine: CHHapticEngine?
+    private let supportsHaptics: Bool
 
-    @AppStorage("aura_haptics_enabled") var isEnabled: Bool = true
-    @AppStorage("aura_haptics_intensity") var intensity: Double = 0.85
-
-    private var chEngine: CHHapticEngine?
-    private let supportsCoreHaptics: Bool
-
-    private let lightGen = UIImpactFeedbackGenerator(style: .light)
-    private let softGen = UIImpactFeedbackGenerator(style: .soft)
-    private let mediumGen = UIImpactFeedbackGenerator(style: .medium)
-    private let rigidGen = UIImpactFeedbackGenerator(style: .rigid)
-    private let selectionGen = UISelectionFeedbackGenerator()
-    private let notificationGen = UINotificationFeedbackGenerator()
-
-    private init() {
-        self.supportsCoreHaptics = CHHapticEngine.capabilitiesForHardware().supportsHaptics
-        prepareEngine()
+    init() {
+        self.supportsHaptics = CHHapticEngine.capabilitiesForHardware().supportsHaptics
     }
 
-    func prepareEngine() {
-        lightGen.prepare()
-        softGen.prepare()
-        mediumGen.prepare()
-        rigidGen.prepare()
-        selectionGen.prepare()
-        notificationGen.prepare()
-
-        guard supportsCoreHaptics else { return }
-
-        if chEngine == nil {
-            do {
-                let engine = try CHHapticEngine()
-                engine.playsHapticsOnly = true
-                engine.isAutoShutdownEnabled = true
-                engine.stoppedHandler = { [weak self] _ in
-                    Task { @MainActor in
-                        self?.chEngine = nil
-                    }
-                }
-                engine.resetHandler = { [weak self] in
-                    Task { @MainActor in
-                        try? self?.chEngine?.start()
-                    }
-                }
-                try engine.start()
-                chEngine = engine
-            } catch {
-                chEngine = nil
-            }
-        } else {
-            try? chEngine?.start()
+    func prepareAsync() {
+        guard supportsHaptics else { return }
+        queue.async { [weak self] in
+            self?.ensureEngineStarted()
         }
     }
 
-    func play(_ waveform: HapticWaveform) {
-        guard isEnabled else { return }
-        let master = Float(min(max(intensity, 0.25), 1.0))
-
-        if supportsCoreHaptics, playCoreHaptic(waveform, masterIntensity: master) {
+    func playAsync(_ waveform: HapticWaveform, masterIntensity: Float, fallback: @escaping @Sendable () -> Void) {
+        guard supportsHaptics else {
+            DispatchQueue.main.async { fallback() }
             return
         }
-        playFallbackUIKit(waveform, masterIntensity: CGFloat(master))
+        queue.async { [weak self] in
+            guard let self, self.playNow(waveform, masterIntensity: masterIntensity) else {
+                DispatchQueue.main.async { fallback() }
+                return
+            }
+        }
     }
 
-    private func playCoreHaptic(_ waveform: HapticWaveform, masterIntensity: Float) -> Bool {
-        if chEngine == nil {
-            prepareEngine()
+    private func ensureEngineStarted() {
+        if engine == nil {
+            do {
+                let ch = try CHHapticEngine()
+                ch.playsHapticsOnly = true
+                ch.isAutoShutdownEnabled = true
+                ch.stoppedHandler = { [weak self] _ in
+                    self?.queue.async {
+                        self?.engine = nil
+                    }
+                }
+                ch.resetHandler = { [weak self] in
+                    self?.queue.async {
+                        try? self?.engine?.start()
+                    }
+                }
+                try ch.start()
+                engine = ch
+            } catch {
+                engine = nil
+            }
+        } else {
+            try? engine?.start()
         }
-        guard let engine = chEngine else { return false }
+    }
+
+    private func playNow(_ waveform: HapticWaveform, masterIntensity: Float) -> Bool {
+        ensureEngineStarted()
+        guard let engine else { return false }
 
         let events: [CHHapticEvent]
         switch waveform {
@@ -186,6 +172,45 @@ final class HapticEngine: ObservableObject {
             duration: duration
         )
     }
+}
+
+// MARK: - MainActor Haptic Facade
+
+@MainActor
+final class HapticEngine: ObservableObject {
+    static let shared = HapticEngine()
+
+    @AppStorage("aura_haptics_enabled") var isEnabled: Bool = true
+    @AppStorage("aura_haptics_intensity") var intensity: Double = 0.85
+
+    private let worker = CoreHapticsWorker()
+    private let lightGen = UIImpactFeedbackGenerator(style: .light)
+    private let softGen = UIImpactFeedbackGenerator(style: .soft)
+    private let mediumGen = UIImpactFeedbackGenerator(style: .medium)
+    private let rigidGen = UIImpactFeedbackGenerator(style: .rigid)
+    private let selectionGen = UISelectionFeedbackGenerator()
+    private let notificationGen = UINotificationFeedbackGenerator()
+
+    private init() {
+        prepareEngine()
+    }
+
+    func prepareEngine() {
+        worker.prepareAsync()
+        lightGen.prepare()
+        softGen.prepare()
+        selectionGen.prepare()
+    }
+
+    func play(_ waveform: HapticWaveform) {
+        guard isEnabled else { return }
+        let master = Float(min(max(intensity, 0.25), 1.0))
+        worker.playAsync(waveform, masterIntensity: master) {
+            Task { @MainActor in
+                HapticEngine.shared.playFallbackUIKit(waveform, masterIntensity: CGFloat(master))
+            }
+        }
+    }
 
     private func playFallbackUIKit(_ waveform: HapticWaveform, masterIntensity: CGFloat) {
         switch waveform {
@@ -214,7 +239,7 @@ final class HapticEngine: ObservableObject {
     }
 }
 
-// MARK: - Interactive Liquid Glass Button Style
+// MARK: - Scroll-Safe Lightweight Button Style
 
 struct LiquidGlassButtonStyle: ButtonStyle {
     var haptic: HapticWaveform = .glassTap
@@ -223,12 +248,6 @@ struct LiquidGlassButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1.0)
-            .brightness(configuration.isPressed ? 0.05 : 0.0)
-            .animation(.spring(response: 0.26, dampingFraction: 0.74), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { isPressed in
-                if isPressed {
-                    HapticEngine.shared.play(haptic)
-                }
-            }
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }

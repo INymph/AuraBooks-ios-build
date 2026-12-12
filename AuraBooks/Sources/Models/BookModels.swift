@@ -69,12 +69,14 @@ struct BookDownloadLink: Identifiable, Hashable {
     let format: BookFormatKind
     let url: URL
     let label: String
+    let fileSizeLabel: String?
 
-    init(format: BookFormatKind, url: URL, label: String? = nil) {
+    init(format: BookFormatKind, url: URL, label: String? = nil, fileSizeLabel: String? = nil) {
         self.id = "\(format.rawValue)::\(url.absoluteString)"
         self.format = format
         self.url = url
         self.label = label ?? format.badgeText
+        self.fileSizeLabel = fileSizeLabel
     }
 }
 
@@ -89,6 +91,36 @@ struct BookItem: Identifiable, Hashable {
     let language: String?
     let year: String?
     let popularityNote: String?
+    let archiveIdentifier: String?
+    let wikisourceTitle: String?
+
+    init(
+        id: String,
+        title: String,
+        author: String,
+        summary: String,
+        coverURL: URL?,
+        links: [BookDownloadLink],
+        sourceName: String,
+        language: String?,
+        year: String?,
+        popularityNote: String?,
+        archiveIdentifier: String? = nil,
+        wikisourceTitle: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.author = author
+        self.summary = summary
+        self.coverURL = coverURL
+        self.links = links
+        self.sourceName = sourceName
+        self.language = language
+        self.year = year
+        self.popularityNote = popularityNote
+        self.archiveIdentifier = archiveIdentifier
+        self.wikisourceTitle = wikisourceTitle
+    }
 
     var primaryDownloadLink: BookDownloadLink? {
         links.first(where: { $0.format == .epub })

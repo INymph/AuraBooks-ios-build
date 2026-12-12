@@ -19,6 +19,8 @@ enum AuraTab: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadManager: DownloadManager
+    @StateObject private var searchService = BookSearchService()
+
     @State private var selectedTab: AuraTab = .explore
     @Namespace private var tabNamespace
 
@@ -26,10 +28,18 @@ struct ContentView: View {
         ZStack(alignment: .bottom) {
             LiquidAmbientBackground()
 
-            ZStack {
-                tabContainer(.explore) { ExploreSearchView(selectedTab: $selectedTab) }
-                tabContainer(.shelf) { BookshelfView() }
-                tabContainer(.studio) { StudioSettingsView() }
+            NavigationStack {
+                Group {
+                    switch selectedTab {
+                    case .explore:
+                        ExploreSearchView(searchService: searchService, selectedTab: $selectedTab)
+                    case .shelf:
+                        BookshelfView()
+                    case .studio:
+                        StudioSettingsView()
+                    }
+                }
+                .toolbar(.hidden, for: .navigationBar)
             }
 
             floatingTabBar
@@ -39,10 +49,9 @@ struct ContentView: View {
             if let toast = downloadManager.latestToastMessage {
                 VStack {
                     Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
-                            selectedTab = .shelf
-                            downloadManager.latestToastMessage = nil
-                        }
+                        HapticEngine.shared.play(.glassTap)
+                        selectedTab = .shelf
+                        downloadManager.latestToastMessage = nil
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "checkmark.circle.fill")
@@ -60,7 +69,7 @@ struct ContentView: View {
                         .padding(.vertical, 11)
                         .liquidGlassCapsule(tint: sourceStore.currentTheme.primaryColor, tintOpacity: 0.14)
                     }
-                    .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.97))
+                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.97))
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     Spacer()
@@ -69,20 +78,7 @@ struct ContentView: View {
                 .zIndex(20)
             }
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: downloadManager.latestToastMessage)
-    }
-
-    @ViewBuilder
-    private func tabContainer<Content: View>(_ tab: AuraTab, @ViewBuilder content: () -> Content) -> some View {
-        let isActive = selectedTab == tab
-        NavigationStack {
-            content()
-                .toolbar(.hidden, for: .navigationBar)
-        }
-        .opacity(isActive ? 1 : 0)
-        .allowsHitTesting(isActive)
-        .accessibilityHidden(!isActive)
-        .zIndex(isActive ? 1 : 0)
+        .animation(.spring(response: 0.32, dampingFraction: 0.84), value: downloadManager.latestToastMessage)
     }
 
     private var floatingTabBar: some View {
@@ -92,7 +88,10 @@ struct ContentView: View {
                 let isSelected = selectedTab == tab
                 Button {
                     guard selectedTab != tab else { return }
-                    selectedTab = tab
+                    HapticEngine.shared.play(.pillSwitch)
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        selectedTab = tab
+                    }
                 } label: {
                     HStack(spacing: 6) {
                         ZStack(alignment: .topTrailing) {
@@ -122,8 +121,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.94))
-                .animation(.spring(response: 0.28, dampingFraction: 0.78), value: selectedTab)
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
             }
         }
         .padding(.horizontal, 8)

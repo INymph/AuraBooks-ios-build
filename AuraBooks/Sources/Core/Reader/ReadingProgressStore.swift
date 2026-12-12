@@ -88,6 +88,25 @@ enum ReaderTheme: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Dedicated Typography & Theme Store (Isolated from Scroll Progress)
+
+@MainActor
+final class ReaderSettingsStore: ObservableObject {
+    static let shared = ReaderSettingsStore()
+
+    @AppStorage("aura_reader_theme") var themeRaw: String = ReaderTheme.obsidian.rawValue
+    @AppStorage("aura_reader_font_size") var fontSize: Double = 18
+    @AppStorage("aura_reader_line_height") var lineHeight: Double = 1.75
+    @AppStorage("aura_reader_use_serif") var useSerif: Bool = true
+
+    var currentTheme: ReaderTheme {
+        get { ReaderTheme(rawValue: themeRaw) ?? .obsidian }
+        set { themeRaw = newValue.rawValue }
+    }
+
+    private init() {}
+}
+
 // MARK: - Reading Progress Model
 
 struct BookReadingProgress: Codable, Equatable {
@@ -107,23 +126,16 @@ struct BookReadingProgress: Codable, Equatable {
     }
 }
 
-// MARK: - Persistent Store
+// MARK: - Persistent Progress Store (Debounced Background Writes)
 
 @MainActor
 final class ReadingProgressStore: ObservableObject {
     static let shared = ReadingProgressStore()
 
-    @AppStorage("aura_reader_theme") var themeRaw: String = ReaderTheme.obsidian.rawValue
-    @AppStorage("aura_reader_font_size") var fontSize: Double = 18
-    @AppStorage("aura_reader_line_height") var lineHeight: Double = 1.75
-    @AppStorage("aura_reader_use_serif") var useSerif: Bool = true
-
     @Published private(set) var progressMap: [UUID: BookReadingProgress] = [:]
 
-    var currentTheme: ReaderTheme {
-        get { ReaderTheme(rawValue: themeRaw) ?? .obsidian }
-        set { themeRaw = newValue.rawValue }
-    }
+    private var pendingSaveWork: DispatchWorkItem?
+    private let ioQueue = DispatchQueue(label: "dev.aurabooks.progress.io", qos: .utility)
 
     private var fileURL: URL {
         DownloadManager.documentsDirectory.appendingPathComponent("reading_progress.json")
@@ -152,13 +164,22 @@ final class ReadingProgressStore: ObservableObject {
             chapterTitle: chapterTitle,
             updatedAt: Date()
         )
+
+        if let existing = progressMap[bookId],
+           existing.chapterIndex == record.chapterIndex,
+           existing.totalChapters == record.totalChapters,
+           existing.overallPercentage == record.overallPercentage,
+           abs(existing.scrollRatio - record.scrollRatio) < 0.02 {
+            return
+        }
+
         progressMap[bookId] = record
-        save()
+        scheduleDebouncedSave()
     }
 
     func removeProgress(for bookId: UUID) {
         if progressMap.removeValue(forKey: bookId) != nil {
-            save()
+            scheduleDebouncedSave()
         }
     }
 
@@ -177,13 +198,20 @@ final class ReadingProgressStore: ObservableObject {
         progressMap = map
     }
 
-    private func save() {
-        var raw: [String: BookReadingProgress] = [:]
-        for (key, value) in progressMap {
-            raw[key.uuidString] = value
+    private func scheduleDebouncedSave() {
+        pendingSaveWork?.cancel()
+        let snapshot = progressMap
+        let targetURL = fileURL
+        let work = DispatchWorkItem {
+            var raw: [String: BookReadingProgress] = [:]
+            for (key, value) in snapshot {
+                raw[key.uuidString] = value
+            }
+            if let data = try? JSONEncoder().encode(raw) {
+                try? data.write(to: targetURL, options: .atomic)
+            }
         }
-        if let data = try? JSONEncoder().encode(raw) {
-            try? data.write(to: fileURL, options: .atomic)
-        }
+        pendingSaveWork = work
+        ioQueue.asyncAfter(deadline: .now() + 0.65, execute: work)
     }
 }

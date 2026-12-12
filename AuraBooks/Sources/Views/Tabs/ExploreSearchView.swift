@@ -3,7 +3,7 @@ import SwiftUI
 struct ExploreSearchView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadManager: DownloadManager
-    @StateObject private var searchService = BookSearchService()
+    @ObservedObject var searchService: BookSearchService
 
     @Binding var selectedTab: AuraTab
 
@@ -43,6 +43,11 @@ struct ExploreSearchView: View {
             .padding(.bottom, 108)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onAppear {
+            if query.isEmpty && !searchService.activeQuery.isEmpty {
+                query = searchService.activeQuery
+            }
+        }
         .task {
             await searchService.loadFeaturedIfNeeded(store: sourceStore)
         }
@@ -72,12 +77,13 @@ struct ExploreSearchView: View {
                 Text("AuraBooks")
                     .font(.system(size: 30, weight: .bold, design: .serif))
                     .foregroundStyle(.white)
-                Text(searchService.activeQuery.isEmpty ? "液态玻璃电子书检索 · 开放书库与网页直达" : "正在检索「\(searchService.activeQuery)」")
+                Text(searchService.activeQuery.isEmpty ? "中文开放书库 · 网页聚合与极简液态玻璃阅读" : "正在检索「\(searchService.activeQuery)」")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.white.opacity(0.55))
             }
             Spacer()
             Button {
+                HapticEngine.shared.play(.glassTap)
                 selectedTab = .studio
             } label: {
                 Image(systemName: "plus.circle")
@@ -86,7 +92,7 @@ struct ExploreSearchView: View {
                     .frame(width: 38, height: 38)
                     .liquidGlassCapsule(tint: accent, tintOpacity: 0.1)
             }
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.92))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.92))
         }
     }
 
@@ -98,7 +104,7 @@ struct ExploreSearchView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(searchFocused ? accent : .white.opacity(0.55))
 
-            TextField("搜索书名、作者、ISBN 或关键词...", text: $query)
+            TextField("搜索中文小说、古典名著或作者...", text: $query)
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 .foregroundStyle(.white)
                 .tint(accent)
@@ -110,6 +116,7 @@ struct ExploreSearchView: View {
 
             if !query.isEmpty {
                 Button {
+                    HapticEngine.shared.play(.softTick)
                     query = ""
                     selectedSourceFilter = "全部"
                     Task {
@@ -120,7 +127,7 @@ struct ExploreSearchView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.white.opacity(0.45))
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.9))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.9))
             }
 
             Button {
@@ -133,7 +140,7 @@ struct ExploreSearchView: View {
                     .padding(.vertical, 8)
                     .background(accent, in: Capsule())
             }
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .searchLaunch, scale: 0.94))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
@@ -159,6 +166,7 @@ struct ExploreSearchView: View {
                 HStack(spacing: 10) {
                     ForEach(sourceStore.enabledPinnedWebEngines) { engine in
                         Button {
+                            HapticEngine.shared.play(.searchLaunch)
                             searchFocused = false
                             activeWebEngine = engine
                         } label: {
@@ -175,12 +183,13 @@ struct ExploreSearchView: View {
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
-                            .liquidGlassCapsule(tint: .white, tintOpacity: 0.07)
+                            .liquidGlassCard(cornerRadius: 20, tint: .white, tintOpacity: 0.07, borderOpacity: 0.34)
                         }
-                        .buttonStyle(LiquidGlassButtonStyle(haptic: .searchLaunch, scale: 0.95))
+                        .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
                     }
 
                     Button {
+                        HapticEngine.shared.play(.glassTap)
                         showAddWebEngine = true
                     } label: {
                         HStack(spacing: 5) {
@@ -192,9 +201,9 @@ struct ExploreSearchView: View {
                         .foregroundStyle(accent)
                         .padding(.horizontal, 13)
                         .padding(.vertical, 10)
-                        .liquidGlassCapsule(tint: accent, tintOpacity: 0.12, borderOpacity: 0.45)
+                        .liquidGlassCard(cornerRadius: 20, tint: accent, tintOpacity: 0.12, borderOpacity: 0.45)
                     }
-                    .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.95))
+                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
                 }
                 .padding(.vertical, 2)
             }
@@ -207,7 +216,7 @@ struct ExploreSearchView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 GlassSectionHeader(
-                    title: searchService.activeQuery.isEmpty ? "经典公版精选" : "开放书库结果",
+                    title: searchService.activeQuery.isEmpty ? "中文与公版名著精选" : "开放书库结果",
                     trailing: searchService.isSearching ? "检索中..." : "\(filteredResults.count) 本"
                 )
             }
@@ -218,6 +227,7 @@ struct ExploreSearchView: View {
                         ForEach(availableSources, id: \.self) { src in
                             let selected = selectedSourceFilter == src
                             Button {
+                                HapticEngine.shared.play(.pillSwitch)
                                 selectedSourceFilter = src
                             } label: {
                                 Text(src)
@@ -225,13 +235,14 @@ struct ExploreSearchView: View {
                                     .foregroundStyle(selected ? accent : .white.opacity(0.68))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
-                                    .liquidGlassCapsule(
+                                    .liquidGlassCard(
+                                        cornerRadius: 16,
                                         tint: selected ? accent : .white,
                                         tintOpacity: selected ? 0.14 : 0.04,
                                         borderOpacity: selected ? 0.48 : 0.22
                                     )
                             }
-                            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.95))
+                            .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
                         }
                     }
                 }
@@ -242,13 +253,13 @@ struct ExploreSearchView: View {
                     ProgressView()
                         .tint(accent)
                         .scaleEffect(1.1)
-                    Text("正在聚合开放书库与 OPDS 目录...")
+                    Text("正在聚合中文开放书库与 OPDS 目录...")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.62))
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 44)
-                .liquidGlass(cornerRadius: 22)
+                .liquidGlassCard(cornerRadius: 22)
             } else if let errorMsg = searchService.lastError, filteredResults.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "text.magnifyingglass")
@@ -262,11 +273,12 @@ struct ExploreSearchView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 36)
-                .liquidGlass(cornerRadius: 22)
+                .liquidGlassCard(cornerRadius: 22)
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(filteredResults) { book in
                         BookGlassRow(book: book, accent: accent) {
+                            HapticEngine.shared.play(.glassTap)
                             selectedBook = book
                         }
                     }
@@ -276,6 +288,7 @@ struct ExploreSearchView: View {
     }
 
     private func triggerSearch() {
+        HapticEngine.shared.play(.searchLaunch)
         searchFocused = false
         selectedSourceFilter = "全部"
         Task {
@@ -284,7 +297,7 @@ struct ExploreSearchView: View {
     }
 }
 
-// MARK: - Minimalist Book Row Card
+// MARK: - Minimalist Book Row Card (Sibling Buttons, No Nested Gesture Conflict)
 
 private struct BookGlassRow: View {
     @EnvironmentObject private var downloadManager: DownloadManager
@@ -293,62 +306,94 @@ private struct BookGlassRow: View {
     let onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 14) {
-                BookCoverView(
-                    title: book.title,
-                    author: book.author,
-                    coverURL: book.coverURL,
-                    cornerRadius: 12
-                )
-                .frame(width: 66, height: 94)
+        HStack(spacing: 10) {
+            Button(action: onTap) {
+                HStack(spacing: 14) {
+                    BookCoverView(
+                        title: book.title,
+                        author: book.author,
+                        coverURL: book.coverURL,
+                        cornerRadius: 12
+                    )
+                    .frame(width: 66, height: 94)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(book.title)
-                        .font(.system(size: 15, weight: .semibold, design: .serif))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(book.title)
+                            .font(.system(size: 15, weight: .semibold, design: .serif))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
 
-                    Text(book.author)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.62))
-                        .lineLimit(1)
+                        Text(book.author)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .lineLimit(1)
 
-                    Spacer(minLength: 2)
+                        Spacer(minLength: 2)
 
-                    HStack(spacing: 6) {
-                        Text(book.sourceName)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.72))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.white.opacity(0.09), in: Capsule())
-
-                        ForEach(Array(book.links.prefix(2))) { link in
-                            Text(link.format.badgeText)
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(link.format.badgeColor)
-                                .padding(.horizontal, 7)
+                        HStack(spacing: 6) {
+                            Text(book.sourceName)
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.76))
+                                .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(link.format.badgeColor.opacity(0.15), in: Capsule())
+                                .background(Color.white.opacity(0.09), in: Capsule())
+
+                            if book.wikisourceTitle != nil {
+                                Text("TXT全文")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(BookFormatKind.txt.badgeColor)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(BookFormatKind.txt.badgeColor.opacity(0.15), in: Capsule())
+                            } else {
+                                ForEach(Array(book.links.prefix(2))) { link in
+                                    Text(link.format.badgeText)
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(link.format.badgeColor)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(link.format.badgeColor.opacity(0.15), in: Capsule())
+                                }
+                            }
                         }
                     }
+
+                    Spacer(minLength: 0)
                 }
-
-                Spacer(minLength: 4)
-
-                quickActionIndicator
+                .contentShape(Rectangle())
             }
-            .padding(12)
-            .liquidGlass(cornerRadius: 20, tint: .white, tintOpacity: 0.055)
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.985))
+
+            quickActionIndicator
         }
-        .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
+        .padding(12)
+        .liquidGlassCard(cornerRadius: 20, tint: .white, tintOpacity: 0.055)
     }
 
     @ViewBuilder
     private var quickActionIndicator: some View {
-        if let primary = book.primaryDownloadLink {
+        if let wsTitle = book.wikisourceTitle {
+            if downloadManager.isDownloaded(bookTitle: wsTitle, format: .txt) != nil {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(accent)
+            } else if let progress = downloadManager.activeTasks["wikisource://\(wsTitle)"] {
+                ProgressView(value: progress)
+                    .progressViewStyle(.circular)
+                    .tint(accent)
+            } else {
+                Button {
+                    downloadManager.downloadWikisourceText(title: wsTitle, author: book.author)
+                } label: {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(accent)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.9))
+            }
+        } else if let primary = book.primaryDownloadLink {
             if downloadManager.isDownloaded(bookTitle: book.title, format: primary.format) != nil {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20))
@@ -364,9 +409,9 @@ private struct BookGlassRow: View {
                     Image(systemName: "arrow.down.circle")
                         .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(.white.opacity(0.78))
-                        .frame(width: 34, height: 34)
+                        .frame(width: 36, height: 36)
                 }
-                .buttonStyle(LiquidGlassButtonStyle(haptic: .downloadStart, scale: 0.9))
+                .buttonStyle(LiquidGlassButtonStyle(scale: 0.9))
             }
         } else {
             Image(systemName: "chevron.right")

@@ -254,6 +254,64 @@ struct LiquidGlassCapsuleModifier: ViewModifier {
     }
 }
 
+// MARK: - Lightweight Scroll-Safe Glass Card (Zero Per-Cell Blur/Shadow)
+
+struct LiquidGlassCardModifier: ViewModifier {
+    var cornerRadius: CGFloat = 20
+    var tint: Color = .white
+    var tintOpacity: Double = 0.055
+    var borderOpacity: Double = 0.30
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background {
+                ZStack {
+                    shape.fill(Color(red: 0.08, green: 0.10, blue: 0.17).opacity(0.68))
+
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                tint.opacity(tintOpacity + 0.05),
+                                tint.opacity(tintOpacity * 0.25),
+                                Color.white.opacity(0.015)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.09),
+                                Color.white.opacity(0.01),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(borderOpacity),
+                                Color.white.opacity(borderOpacity * 0.25),
+                                Color.white.opacity(0.05),
+                                Color.white.opacity(borderOpacity * 0.40)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.85
+                    )
+                }
+            }
+            .clipShape(shape)
+    }
+}
+
 // MARK: - Minimalist Section Header
 
 struct GlassSectionHeader: View {
@@ -312,6 +370,22 @@ extension View {
                 tintOpacity: tintOpacity,
                 borderOpacity: borderOpacity,
                 interactive: interactive
+            )
+        )
+    }
+
+    func liquidGlassCard(
+        cornerRadius: CGFloat = 20,
+        tint: Color = .white,
+        tintOpacity: Double = 0.055,
+        borderOpacity: Double = 0.30
+    ) -> some View {
+        modifier(
+            LiquidGlassCardModifier(
+                cornerRadius: cornerRadius,
+                tint: tint,
+                tintOpacity: tintOpacity,
+                borderOpacity: borderOpacity
             )
         )
     }

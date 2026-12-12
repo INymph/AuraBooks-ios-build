@@ -213,7 +213,7 @@ struct ReaderTopGlassBar: View {
 
 struct ReaderTypographySheet: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var store = ReadingProgressStore.shared
+    @ObservedObject var store = ReaderSettingsStore.shared
 
     var body: some View {
         ZStack {

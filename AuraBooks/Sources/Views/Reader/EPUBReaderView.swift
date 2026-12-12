@@ -3,7 +3,7 @@ import WebKit
 
 struct EPUBReaderView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var progressStore = ReadingProgressStore.shared
+    @ObservedObject private var settings = ReaderSettingsStore.shared
 
     let book: DownloadedBook
 
@@ -20,7 +20,7 @@ struct EPUBReaderView: View {
     @State private var showShare: Bool = false
 
     private var theme: ReaderTheme {
-        progressStore.currentTheme
+        settings.currentTheme
     }
 
     private var currentChapterTitle: String {
@@ -48,13 +48,13 @@ struct EPUBReaderView: View {
                     package: package,
                     chapterIndex: currentChapterIndex,
                     theme: theme,
-                    fontSize: progressStore.fontSize,
-                    lineHeight: progressStore.lineHeight,
-                    useSerif: progressStore.useSerif,
+                    fontSize: settings.fontSize,
+                    lineHeight: settings.lineHeight,
+                    useSerif: settings.useSerif,
                     pendingScrollRatio: $pendingScrollRatio,
                     pendingFragment: $pendingFragment,
                     onTapToggleChrome: {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        withAnimation(.easeOut(duration: 0.2)) {
                             showChrome.toggle()
                         }
                         HapticEngine.shared.play(.softTick)
@@ -101,7 +101,6 @@ struct EPUBReaderView: View {
                 }
             }
 
-            // Floating Liquid Glass Reader Chrome
             if showChrome {
                 VStack {
                     ReaderTopGlassBar(
@@ -127,7 +126,7 @@ struct EPUBReaderView: View {
                             .padding(.bottom, 12)
                     }
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                .transition(.opacity)
             }
         }
         .preferredColorScheme(theme.isDark ? .dark : .light)
@@ -160,6 +159,7 @@ struct EPUBReaderView: View {
 
         return HStack(spacing: 12) {
             Button {
+                HapticEngine.shared.play(.pillSwitch)
                 jumpToChapter(currentChapterIndex - 1, fragment: nil, scrollRatio: 0)
             } label: {
                 HStack(spacing: 4) {
@@ -172,7 +172,7 @@ struct EPUBReaderView: View {
                 .padding(.vertical, 8)
             }
             .disabled(!hasPrev)
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.94))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
 
             Spacer()
 
@@ -184,6 +184,7 @@ struct EPUBReaderView: View {
             Spacer()
 
             Button {
+                HapticEngine.shared.play(.pillSwitch)
                 jumpToChapter(currentChapterIndex + 1, fragment: nil, scrollRatio: 0)
             } label: {
                 HStack(spacing: 4) {
@@ -196,7 +197,7 @@ struct EPUBReaderView: View {
                 .padding(.vertical, 8)
             }
             .disabled(!hasNext)
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.94))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -219,7 +220,7 @@ struct EPUBReaderView: View {
             }.value
 
             self.package = parsed
-            if let saved = progressStore.progress(for: book.id),
+            if let saved = ReadingProgressStore.shared.progress(for: book.id),
                parsed.chapters.indices.contains(saved.chapterIndex) {
                 self.currentChapterIndex = saved.chapterIndex
                 self.currentScrollRatio = saved.scrollRatio
@@ -244,7 +245,7 @@ struct EPUBReaderView: View {
 
     private func saveCurrentProgress(package: EPUBBookPackage, ratio: Double) {
         guard package.chapters.indices.contains(currentChapterIndex) else { return }
-        progressStore.updateProgress(
+        ReadingProgressStore.shared.updateProgress(
             bookId: book.id,
             chapterIndex: currentChapterIndex,
             scrollRatio: ratio,
@@ -288,6 +289,7 @@ private struct EPUBTOCSheet: View {
                         ForEach(package.toc) { entry in
                             let isCurrent = entry.chapterIndex == currentChapterIndex
                             Button {
+                                HapticEngine.shared.play(.pillSwitch)
                                 onSelect(entry)
                             } label: {
                                 HStack(spacing: 10) {
@@ -306,13 +308,13 @@ private struct EPUBTOCSheet: View {
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
-                                .liquidGlass(
+                                .liquidGlassCard(
                                     cornerRadius: 14,
                                     tint: isCurrent ? accent : .white,
                                     tintOpacity: isCurrent ? 0.14 : 0.04
                                 )
                             }
-                            .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.98))
+                            .buttonStyle(LiquidGlassButtonStyle(scale: 0.98))
                         }
                     }
                     .padding(.horizontal, 18)
@@ -323,7 +325,7 @@ private struct EPUBTOCSheet: View {
     }
 }
 
-// MARK: - Weak WKScriptMessageHandler Proxy (Prevents Retain Cycles)
+// MARK: - Weak WKScriptMessageHandler Proxy
 
 private final class WeakScriptMessageProxy: NSObject, WKScriptMessageHandler {
     weak var delegate: WKScriptMessageHandler?
@@ -393,15 +395,17 @@ private struct EPUBWebViewRepresentable: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        webView.backgroundColor = theme.uiBackgroundColor
-        webView.scrollView.backgroundColor = theme.uiBackgroundColor
-
         let styleChanged = context.coordinator.syncStyle(
             theme: theme,
             fontSize: fontSize,
             lineHeight: lineHeight,
             useSerif: useSerif
         )
+
+        if styleChanged {
+            webView.backgroundColor = theme.uiBackgroundColor
+            webView.scrollView.backgroundColor = theme.uiBackgroundColor
+        }
 
         if context.coordinator.loadedChapterIndex != chapterIndex {
             context.coordinator.loadedChapterIndex = chapterIndex
@@ -586,7 +590,7 @@ private struct EPUBWebViewRepresentable: UIViewRepresentable {
                   var maxH = document.documentElement.scrollHeight - window.innerHeight;
                   var ratio = maxH > 0 ? Math.min(Math.max(window.scrollY / maxH, 0), 1) : 0;
                   window.webkit.messageHandlers.auraReader.postMessage({ type: 'scroll', ratio: ratio });
-                }, 180);
+                }, 220);
               }, { passive: true });
 
               document.addEventListener('click', function(e) {

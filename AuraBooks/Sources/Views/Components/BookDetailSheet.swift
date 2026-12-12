@@ -7,6 +7,8 @@ struct BookDetailSheet: View {
 
     let book: BookItem
 
+    @State private var resolvedLinks: [BookDownloadLink] = []
+    @State private var isResolvingIA: Bool = false
     @State private var activeWebContext: WebLaunchContext?
     @State private var readingBook: DownloadedBook?
     @State private var shareFileURL: URL?
@@ -20,6 +22,10 @@ struct BookDetailSheet: View {
 
     private var accent: Color {
         sourceStore.currentTheme.primaryColor
+    }
+
+    private var displayLinks: [BookDownloadLink] {
+        resolvedLinks.isEmpty ? book.links : resolvedLinks
     }
 
     var body: some View {
@@ -46,7 +52,6 @@ struct BookDetailSheet: View {
                             cornerRadius: 16
                         )
                         .frame(width: 112, height: 160)
-                        .shadow(color: accent.opacity(0.22), radius: 18, x: 0, y: 10)
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text(book.sourceName)
@@ -54,7 +59,7 @@ struct BookDetailSheet: View {
                                 .foregroundStyle(accent)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
-                                .liquidGlassCapsule(tint: accent, tintOpacity: 0.14)
+                                .liquidGlassCard(cornerRadius: 14, tint: accent, tintOpacity: 0.14)
 
                             Text(book.title)
                                 .font(.system(size: 20, weight: .bold, design: .serif))
@@ -82,18 +87,29 @@ struct BookDetailSheet: View {
 
                     // Download & Action Section
                     VStack(alignment: .leading, spacing: 10) {
-                        GlassSectionHeader(title: "获取与下载")
+                        HStack {
+                            GlassSectionHeader(title: "获取与下载")
+                            if isResolvingIA {
+                                ProgressView()
+                                    .tint(accent)
+                                    .scaleEffect(0.75)
+                            }
+                        }
 
-                        if book.links.isEmpty {
-                            Text("当前书目未提供直链文件，可通过下方网页搜索引擎查找资源。")
+                        if let wsTitle = book.wikisourceTitle {
+                            wikisourceActionRow(title: wsTitle)
+                        }
+
+                        if displayLinks.isEmpty && book.wikisourceTitle == nil {
+                            Text(isResolvingIA ? "正在探测档案馆可用电子书格式..." : "当前书目未提供直链文件，可通过下方网页搜索引擎查找资源。")
                                 .font(.system(size: 13, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.65))
                                 .padding(14)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .liquidGlass(cornerRadius: 16)
+                                .liquidGlassCard(cornerRadius: 16)
                         } else {
                             VStack(spacing: 10) {
-                                ForEach(book.links) { link in
+                                ForEach(displayLinks) { link in
                                     linkActionRow(link)
                                 }
                             }
@@ -110,7 +126,7 @@ struct BookDetailSheet: View {
                                 .foregroundStyle(.white.opacity(0.84))
                                 .padding(16)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .liquidGlass(cornerRadius: 18)
+                                .liquidGlassCard(cornerRadius: 18)
                         }
                     }
 
@@ -123,6 +139,7 @@ struct BookDetailSheet: View {
                                 HStack(spacing: 10) {
                                     ForEach(sourceStore.enabledWebEngines) { engine in
                                         Button {
+                                            HapticEngine.shared.play(.searchLaunch)
                                             activeWebContext = WebLaunchContext(
                                                 engine: engine,
                                                 query: book.title,
@@ -138,9 +155,9 @@ struct BookDetailSheet: View {
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 10)
-                                            .liquidGlassCapsule(tint: .white, tintOpacity: 0.08)
+                                            .liquidGlassCard(cornerRadius: 20, tint: .white, tintOpacity: 0.08)
                                         }
-                                        .buttonStyle(LiquidGlassButtonStyle(haptic: .searchLaunch, scale: 0.95))
+                                        .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
                                     }
                                 }
                             }
@@ -149,6 +166,18 @@ struct BookDetailSheet: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 36)
+            }
+        }
+        .task {
+            resolvedLinks = book.links
+            if let iaId = book.archiveIdentifier {
+                isResolvingIA = true
+                let realFiles = await BookSearchService.fetchInternetArchiveFiles(identifier: iaId)
+                isResolvingIA = false
+                if !realFiles.isEmpty {
+                    let webLinks = book.links.filter { !$0.format.isDirectDownloadable }
+                    resolvedLinks = realFiles + webLinks
+                }
             }
         }
         .sheet(item: $activeWebContext) { ctx in
@@ -172,12 +201,76 @@ struct BookDetailSheet: View {
     }
 
     @ViewBuilder
+    private func wikisourceActionRow(title: String) -> some View {
+        let localBook = downloadManager.isDownloaded(bookTitle: title, format: .txt)
+        let progress = downloadManager.activeTasks["wikisource://\(title)"]
+
+        Button {
+            if let localBook {
+                HapticEngine.shared.play(.glassTap)
+                readingBook = localBook
+            } else if progress == nil {
+                downloadManager.downloadWikisourceText(title: title, author: book.author)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Text("TXT")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(BookFormatKind.txt.badgeColor)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(BookFormatKind.txt.badgeColor.opacity(0.16), in: Capsule())
+
+                VStack(alignment: .leading, spacing: 2) {
+                    if localBook != nil {
+                        Text("已存入书架 · 点击立即阅读")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(accent)
+                    } else if progress != nil {
+                        Text("正在提取中文维基文库全文...")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                    } else {
+                        Text("直接下载全文 TXT（维基文库）")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                    }
+                    Text("zh.wikisource.org")
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+
+                Spacer()
+
+                if let progress {
+                    ProgressView(value: progress)
+                        .progressViewStyle(.circular)
+                        .tint(accent)
+                } else if localBook != nil {
+                    Image(systemName: "book.pages.fill")
+                        .font(.system(size: 17))
+                        .foregroundStyle(accent)
+                } else {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(accent)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .liquidGlassCard(cornerRadius: 16, tint: accent, tintOpacity: localBook != nil ? 0.14 : 0.08)
+        }
+        .buttonStyle(LiquidGlassButtonStyle(scale: 0.98))
+    }
+
+    @ViewBuilder
     private func linkActionRow(_ link: BookDownloadLink) -> some View {
         let localBook = downloadManager.isDownloaded(bookTitle: book.title, format: link.format)
         let progress = downloadManager.progress(for: link.url)
 
         Button {
             if !link.format.isDirectDownloadable {
+                HapticEngine.shared.play(.glassTap)
                 let fallbackEngine = sourceStore.enabledWebEngines.first
                     ?? WebSearchEngineItem(name: book.sourceName, urlTemplate: link.url.absoluteString)
                 activeWebContext = WebLaunchContext(
@@ -186,6 +279,7 @@ struct BookDetailSheet: View {
                     overrideURL: link.url
                 )
             } else if let localBook {
+                HapticEngine.shared.play(.glassTap)
                 readingBook = localBook
             } else if progress == nil {
                 downloadManager.startDownload(book: book, link: link)
@@ -213,12 +307,13 @@ struct BookDetailSheet: View {
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
                     } else {
-                        Text("下载 \(link.format.badgeText) 到本地书架")
+                        let sizeSuffix = link.fileSizeLabel.map { " (\($0))" } ?? ""
+                        Text("下载 \(link.format.badgeText)\(sizeSuffix) 到本地书架")
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white)
                     }
 
-                    Text(link.url.host ?? link.url.absoluteString)
+                    Text(link.label == link.format.badgeText ? (link.url.host ?? link.url.absoluteString) : link.label)
                         .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(.white.opacity(0.45))
                         .lineLimit(1)
@@ -246,9 +341,9 @@ struct BookDetailSheet: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .liquidGlass(cornerRadius: 16, tint: localBook != nil ? accent : .white, tintOpacity: localBook != nil ? 0.12 : 0.05)
+            .liquidGlassCard(cornerRadius: 16, tint: localBook != nil ? accent : .white, tintOpacity: localBook != nil ? 0.12 : 0.05)
         }
-        .buttonStyle(LiquidGlassButtonStyle(haptic: link.format.isDirectDownloadable ? .downloadStart : .glassTap, scale: 0.98))
+        .buttonStyle(LiquidGlassButtonStyle(scale: 0.98))
     }
 
     private func metaChip(_ text: String) -> some View {

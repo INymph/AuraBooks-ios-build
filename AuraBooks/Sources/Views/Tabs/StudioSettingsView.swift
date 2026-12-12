@@ -131,7 +131,7 @@ struct StudioSettingsView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
-                    .liquidGlass(cornerRadius: 18, tintOpacity: 0.05)
+                    .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.05)
                     .contextMenu {
                         Button {
                             editingWebEngine = engine
@@ -158,7 +158,7 @@ struct StudioSettingsView: View {
                     .foregroundStyle(accent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
-                    .liquidGlass(cornerRadius: 18, tint: accent, tintOpacity: 0.11, borderOpacity: 0.45)
+                    .liquidGlassCard(cornerRadius: 18, tint: accent, tintOpacity: 0.11, borderOpacity: 0.45)
                 }
                 .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
             }
@@ -173,14 +173,26 @@ struct StudioSettingsView: View {
 
             VStack(spacing: 10) {
                 toggleCard(
-                    title: "Project Gutenberg (Gutendex)",
-                    subtitle: "经典公版英文与多语种 EPUB 直链",
+                    title: "Internet Archive 中文公开馆藏",
+                    subtitle: "66 万+ 中文扫描与公版电子书（动态探测 EPUB/PDF）",
+                    isOn: $sourceStore.enableIAZH
+                )
+
+                toggleCard(
+                    title: "中文维基文库 (Wikisource)",
+                    subtitle: "古典文学与公版全集（支持一键提取全文 TXT）",
+                    isOn: $sourceStore.enableWikisource
+                )
+
+                toggleCard(
+                    title: "Project Gutenberg 官方 OPDS",
+                    subtitle: "经典公版中文及多语种 EPUB / TXT 直链",
                     isOn: $sourceStore.enableGutenberg
                 )
 
                 toggleCard(
-                    title: "Open Library + Internet Archive",
-                    subtitle: "开放图书馆检索与公开档案直链",
+                    title: "Open Library",
+                    subtitle: "全球开放图书馆目录检索",
                     isOn: $sourceStore.enableOpenLibrary
                 )
 
@@ -211,7 +223,7 @@ struct StudioSettingsView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .liquidGlass(cornerRadius: 18, tintOpacity: 0.05)
+                    .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.05)
                     .contextMenu {
                         Button {
                             editingOPDS = opds
@@ -238,7 +250,7 @@ struct StudioSettingsView: View {
                     .foregroundStyle(.white.opacity(0.88))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
-                    .liquidGlass(cornerRadius: 18, tintOpacity: 0.06)
+                    .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.06)
                 }
                 .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.98))
             }
@@ -308,16 +320,16 @@ struct StudioSettingsView: View {
                                     }
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
-                                    .liquidGlass(cornerRadius: 14, tint: accent, tintOpacity: 0.08)
+                                    .liquidGlassCard(cornerRadius: 14, tint: accent, tintOpacity: 0.08)
                                 }
-                                .buttonStyle(LiquidGlassButtonStyle(haptic: wave, scale: 0.94))
+                                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
                             }
                         }
                     }
                 }
             }
             .padding(16)
-            .liquidGlass(cornerRadius: 20, tintOpacity: 0.055)
+            .liquidGlassCard(cornerRadius: 20, tintOpacity: 0.055)
         }
     }
 
@@ -353,14 +365,14 @@ struct StudioSettingsView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .liquidGlass(
+                        .liquidGlassCard(
                             cornerRadius: 16,
                             tint: isSelected ? theme.primaryColor : .white,
                             tintOpacity: isSelected ? 0.14 : 0.04,
                             borderOpacity: isSelected ? 0.55 : 0.22
                         )
                     }
-                    .buttonStyle(LiquidGlassButtonStyle(haptic: .pillSwitch, scale: 0.95))
+                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
                 }
             }
         }
@@ -371,21 +383,23 @@ struct StudioSettingsView: View {
     private var backupSection: some View {
         HStack(spacing: 12) {
             Button {
+                HapticEngine.shared.play(.glassTap)
                 showBackupSheet = true
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.and.arrow.down.on.square")
-                    Text("导入 / 导出书源 JSON")
+                    Text("网址 / JSON 导入书源")
                 }
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .liquidGlass(cornerRadius: 16, tintOpacity: 0.06)
+                .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.06)
             }
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.97))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.97))
 
             Button {
+                HapticEngine.shared.play(.softTick)
                 showResetAlert = true
             } label: {
                 Text("重置默认")
@@ -393,9 +407,9 @@ struct StudioSettingsView: View {
                     .foregroundStyle(.white.opacity(0.7))
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
-                    .liquidGlass(cornerRadius: 16, tintOpacity: 0.04)
+                    .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.04)
             }
-            .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.97))
+            .buttonStyle(LiquidGlassButtonStyle(scale: 0.97))
         }
     }
 
@@ -419,7 +433,7 @@ struct StudioSettingsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .liquidGlass(cornerRadius: 18, tintOpacity: 0.05)
+        .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.05)
     }
 }
 
@@ -750,6 +764,8 @@ private struct SourceBackupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var sourceStore: SourceStore
 
+    @State private var remoteURLText: String = ""
+    @State private var isImportingURL: Bool = false
     @State private var jsonText: String = ""
     @State private var statusMessage: String?
 
@@ -759,12 +775,12 @@ private struct SourceBackupSheet: View {
         ZStack {
             LiquidAmbientBackground()
 
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 HStack {
                     Button("关闭") { dismiss() }
                         .foregroundStyle(.white.opacity(0.7))
                     Spacer()
-                    Text("书源 JSON 备份与导入")
+                    Text("书源导入与 JSON 备份")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                     Spacer()
@@ -777,17 +793,61 @@ private struct SourceBackupSheet: View {
                 }
                 .padding(.top, 18)
 
+                // Remote URL importer (OPDS or JSON)
+                HStack(spacing: 8) {
+                    TextField("输入远程书源 JSON / OPDS 网址...", text: $remoteURLText)
+                        .font(.system(size: 12, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .foregroundStyle(.white)
+                        .tint(accent)
+
+                    Button {
+                        let urlToFetch = remoteURLText
+                        isImportingURL = true
+                        Task {
+                            let msg = await sourceStore.importFromRemoteURL(urlToFetch)
+                            isImportingURL = false
+                            statusMessage = msg
+                            jsonText = sourceStore.exportConfigJSON()
+                            HapticEngine.shared.play(.downloadComplete)
+                        }
+                    } label: {
+                        if isImportingURL {
+                            ProgressView()
+                                .tint(.black)
+                                .scaleEffect(0.75)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(accent, in: Capsule())
+                        } else {
+                            Text("拉取导入")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(accent, in: Capsule())
+                        }
+                    }
+                    .disabled(isImportingURL || remoteURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.06)
+
                 TextEditor(text: $jsonText)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.white)
                     .scrollContentBackground(.hidden)
                     .padding(12)
-                    .liquidGlass(cornerRadius: 18, tintOpacity: 0.05)
+                    .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.05)
 
                 if let statusMessage {
                     Text(statusMessage)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(accent)
+                        .multilineTextAlignment(.center)
                 }
 
                 HStack(spacing: 12) {
@@ -801,16 +861,17 @@ private struct SourceBackupSheet: View {
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .liquidGlass(cornerRadius: 16, tintOpacity: 0.07)
+                            .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.07)
                     }
-                    .buttonStyle(LiquidGlassButtonStyle(haptic: .softTick, scale: 0.97))
+                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.97))
 
                     Button {
-                        if sourceStore.importConfigJSON(jsonText) {
-                            statusMessage = "导入成功，已更新网页搜索项与 OPDS"
+                        let counts = sourceStore.importFromGenericJSON(jsonText)
+                        if counts.addedWeb + counts.addedOPDS > 0 {
+                            statusMessage = "导入成功：新增 \(counts.addedWeb) 个网页源、\(counts.addedOPDS) 个 OPDS"
                             HapticEngine.shared.play(.downloadComplete)
                         } else {
-                            statusMessage = "JSON 格式无效，请检查后重试"
+                            statusMessage = "未识别到可用书源格式，请检查 JSON"
                             HapticEngine.shared.play(.errorPulse)
                         }
                     } label: {
@@ -821,7 +882,7 @@ private struct SourceBackupSheet: View {
                             .padding(.vertical, 12)
                             .background(accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
-                    .buttonStyle(LiquidGlassButtonStyle(haptic: .glassTap, scale: 0.97))
+                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.97))
                 }
             }
             .padding(.horizontal, 18)

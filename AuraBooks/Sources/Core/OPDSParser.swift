@@ -15,6 +15,7 @@ final class OPDSParser: NSObject, XMLParserDelegate {
     private var entryAuthors: [String] = []
     private var entrySummary = ""
     private var entryPublished = ""
+    private var entryContentText = ""
     private var entryCoverURL: URL?
     private var entryLinks: [BookDownloadLink] = []
 
@@ -53,6 +54,7 @@ final class OPDSParser: NSObject, XMLParserDelegate {
             entryAuthors = []
             entrySummary = ""
             entryPublished = ""
+            entryContentText = ""
             entryCoverURL = nil
             entryLinks = []
             return
@@ -97,9 +99,15 @@ final class OPDSParser: NSObject, XMLParserDelegate {
             }
         case "author":
             inAuthor = false
-        case "summary", "content":
+        case "summary":
             if !cleaned.isEmpty, entrySummary.isEmpty {
                 entrySummary = stripHTML(cleaned)
+            }
+        case "content":
+            if !cleaned.isEmpty {
+                let text = stripHTML(cleaned)
+                if entryContentText.isEmpty { entryContentText = text }
+                if entrySummary.isEmpty { entrySummary = text }
             }
         case "published", "updated", "issued":
             if !cleaned.isEmpty, entryPublished.isEmpty {
@@ -117,8 +125,11 @@ final class OPDSParser: NSObject, XMLParserDelegate {
     }
 
     private func handleLink(attributes: [String: String]) {
-        guard let href = attributes["href"], !href.isEmpty,
-              let resolved = URL(string: href, relativeTo: baseURL)?.absoluteURL else {
+        guard let href = attributes["href"], !href.isEmpty else { return }
+        // Ignore inline base64 data URIs to avoid invalid URL overhead
+        if href.lowercased().hasPrefix("data:") { return }
+
+        guard let resolved = URL(string: href, relativeTo: baseURL)?.absoluteURL else {
             return
         }
 
@@ -151,25 +162,56 @@ final class OPDSParser: NSObject, XMLParserDelegate {
     }
 
     private func finalizeEntry() {
-        let cleanTitle = entryTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTitle = entryTitle
+            .replacingOccurrences(of: " (Chinese)", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty else { return }
 
-        let authorText = entryAuthors.isEmpty ? "未知作者" : entryAuthors.joined(separator: ", ")
+        // Synthesize direct Gutenberg EPUB/TXT/Cover URLs when OPDS entry references gutenberg.org/ebooks/<id>
+        var links = entryLinks
+        var cover = entryCoverURL
+        if let pgId = extractGutenbergId(from: entryId) {
+            if links.isEmpty {
+                if let epubURL = URL(string: "https://www.gutenberg.org/ebooks/\(pgId).epub3.images") {
+                    links.append(BookDownloadLink(format: .epub, url: epubURL, label: "EPUB"))
+                }
+                if let txtURL = URL(string: "https://www.gutenberg.org/cache/epub/\(pgId)/pg\(pgId).txt") {
+                    links.append(BookDownloadLink(format: .txt, url: txtURL, label: "TXT"))
+                }
+            }
+            if cover == nil {
+                cover = URL(string: "https://www.gutenberg.org/cache/epub/\(pgId)/pg\(pgId).cover.medium.jpg")
+            }
+        }
+
+        let fallbackAuthor = !entryContentText.isEmpty && entryContentText.count <= 60 ? entryContentText : "未知作者"
+        let authorText = entryAuthors.isEmpty ? fallbackAuthor : entryAuthors.joined(separator: ", ")
         let uid = entryId.isEmpty ? "\(sourceName)::\(cleanTitle)::\(authorText)" : "\(sourceName)::\(entryId)"
 
         let item = BookItem(
             id: uid,
             title: cleanTitle,
             author: authorText,
-            summary: entrySummary.isEmpty ? "来自 \(sourceName) OPDS 书库。" : entrySummary,
-            coverURL: entryCoverURL,
-            links: entryLinks,
+            summary: entrySummary.isEmpty ? "来自 \(sourceName) 开放书库。" : entrySummary,
+            coverURL: cover,
+            links: links,
             sourceName: sourceName,
-            language: nil,
+            language: sourceName.contains("中文") ? "ZH" : nil,
             year: entryPublished.isEmpty ? nil : entryPublished,
             popularityNote: nil
         )
         entries.append(item)
+    }
+
+    private func extractGutenbergId(from rawId: String) -> String? {
+        guard rawId.contains("gutenberg.org/ebooks/") else { return nil }
+        guard let regex = try? NSRegularExpression(pattern: "ebooks/(\\d+)") else { return nil }
+        let ns = rawId as NSString
+        guard let match = regex.firstMatch(in: rawId, range: NSRange(location: 0, length: ns.length)),
+              match.numberOfRanges > 1 else {
+            return nil
+        }
+        return ns.substring(with: match.range(at: 1))
     }
 
     private func localTag(_ raw: String) -> String {

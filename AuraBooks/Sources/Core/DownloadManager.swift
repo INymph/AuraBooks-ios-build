@@ -36,7 +36,7 @@ final class DownloadManager: ObservableObject {
         setupDelegateCallbacks()
     }
 
-    private func ensureDirectories() {
+    private nonisolated func ensureDirectories() {
         try? FileManager.default.createDirectory(
             at: Self.bookshelfDirectory,
             withIntermediateDirectories: true
@@ -53,8 +53,11 @@ final class DownloadManager: ObservableObject {
     }
 
     private func saveShelf() {
-        if let data = try? JSONEncoder().encode(shelf) {
-            try? data.write(to: Self.indexFileURL, options: .atomic)
+        let snapshot = shelf
+        DispatchQueue.global(qos: .utility).async {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: Self.indexFileURL, options: .atomic)
+            }
         }
     }
 
@@ -110,6 +113,74 @@ final class DownloadManager: ObservableObject {
         task.resume()
     }
 
+    // MARK: - Direct Wikisource Full-Text TXT Extraction
+
+    func downloadWikisourceText(title: String, author: String) {
+        let key = "wikisource://\(title)"
+        guard activeTasks[key] == nil else { return }
+
+        activeTasks[key] = 0.25
+        HapticEngine.shared.play(.downloadStart)
+
+        Task {
+            let encoded = title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? title
+            guard let url = URL(
+                string: "https://zh.wikisource.org/w/api.php?action=query&prop=extracts&explaintext=1&titles=\(encoded)&format=json"
+            ) else {
+                activeTasks.removeValue(forKey: key)
+                HapticEngine.shared.play(.errorPulse)
+                showToast("维基文库标题解析失败")
+                return
+            }
+
+            do {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 20
+                req.setValue("AuraBooks/1.2 (iOS Ebook Reader)", forHTTPHeaderField: "User-Agent")
+                let (data, _) = try await URLSession.shared.data(for: req)
+
+                struct ExtractResp: Decodable {
+                    struct Query: Decodable {
+                        struct Page: Decodable {
+                            let title: String?
+                            let extract: String?
+                        }
+                        let pages: [String: Page]
+                    }
+                    let query: Query?
+                }
+
+                let decoded = try JSONDecoder().decode(ExtractResp.self, from: data)
+                let extract = decoded.query?.pages.values.first?.extract?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+                guard !extract.isEmpty else {
+                    activeTasks.removeValue(forKey: key)
+                    HapticEngine.shared.play(.errorPulse)
+                    showToast("该条目正文为空（可能为目录页，建议打开维基原页浏览章节）")
+                    return
+                }
+
+                let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+                let headerText = "\(title)\n来源：中文维基文库\n\n\(extract)"
+                try Data(headerText.utf8).write(to: tempFile, options: .atomic)
+
+                activeTasks.removeValue(forKey: key)
+                importExternalFile(
+                    from: tempFile,
+                    suggestedFilename: "\(title).txt",
+                    title: title,
+                    author: author,
+                    sourceName: "维基文库",
+                    moveInsteadOfCopy: true
+                )
+            } catch {
+                activeTasks.removeValue(forKey: key)
+                HapticEngine.shared.play(.errorPulse)
+                showToast("提取维基文库正文失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
     private func handleDownloadFinished(key: String, tempLocation: URL, suggestedName: String?) {
         let meta = activeMeta.removeValue(forKey: key)
         activeTasks.removeValue(forKey: key)
@@ -117,7 +188,7 @@ final class DownloadManager: ObservableObject {
         let fallbackTitle = meta?.book.title ?? suggestedName ?? "未命名电子书"
         let ext = meta?.link.format.rawValue ?? URL(string: key)?.pathExtension ?? "epub"
         let safeExt = BookFormatKind.isEbookExtension(ext) ? ext : "epub"
-        let preferredName = "\(sanitizeFilename(fallbackTitle)).\(safeExt)"
+        let preferredName = "\(Self.sanitizeFilename(fallbackTitle)).\(safeExt)"
 
         if importExternalFile(
             from: tempLocation,
@@ -130,6 +201,57 @@ final class DownloadManager: ObservableObject {
         ) == nil {
             HapticEngine.shared.play(.errorPulse)
             showToast("保存文件失败，请重试")
+        }
+    }
+
+    // MARK: - Non-Blocking Local & Coordinated File Import
+
+    func importExternalFileAsync(
+        from sourceURL: URL,
+        suggestedFilename: String? = nil,
+        title: String? = nil,
+        author: String? = nil,
+        sourceName: String = "本地文件导入"
+    ) async -> DownloadedBook? {
+        let rawName = suggestedFilename ?? sourceURL.lastPathComponent
+        let urlExt = URL(fileURLWithPath: rawName).pathExtension
+        let sourceExt = sourceURL.pathExtension
+        let finalExt = !urlExt.isEmpty ? urlExt : (!sourceExt.isEmpty ? sourceExt : "epub")
+
+        let baseTitle: String = {
+            if let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return title
+            }
+            let stem = URL(fileURLWithPath: rawName).deletingPathExtension().lastPathComponent
+            return stem.isEmpty ? "电子书" : stem
+        }()
+
+        let result: Result<(fileName: String, size: Int64), Error> = await Task.detached(priority: .userInitiated) {
+            Self.copyFileSafelyOffMain(from: sourceURL, stem: Self.sanitizeFilename(baseTitle), ext: finalExt)
+        }.value
+
+        switch result {
+        case .success(let info):
+            let book = DownloadedBook(
+                id: UUID(),
+                title: baseTitle,
+                author: author?.isEmpty == false ? author! : "本地导入",
+                format: finalExt.uppercased(),
+                fileName: info.fileName,
+                fileSizeBytes: info.size,
+                addedAt: Date(),
+                sourceName: sourceName,
+                coverURLString: nil
+            )
+            shelf.insert(book, at: 0)
+            saveShelf()
+            HapticEngine.shared.play(.downloadComplete)
+            showToast("已导入书架：《\(book.title)》")
+            return book
+        case .failure(let err):
+            HapticEngine.shared.play(.errorPulse)
+            showToast("导入失败：\(err.localizedDescription)")
+            return nil
         }
     }
 
@@ -158,7 +280,7 @@ final class DownloadManager: ObservableObject {
             return stem.isEmpty ? "电子书" : stem
         }()
 
-        let fileName = uniqueFileName(stem: sanitizeFilename(baseTitle), ext: finalExt)
+        let fileName = Self.uniqueFileName(stem: Self.sanitizeFilename(baseTitle), ext: finalExt)
         let destURL = Self.bookshelfDirectory.appendingPathComponent(fileName)
 
         do {
@@ -199,8 +321,47 @@ final class DownloadManager: ObservableObject {
             showToast("已入库：《\(book.title)》")
             return book
         } catch {
+            HapticEngine.shared.play(.errorPulse)
+            showToast("保存失败：\(error.localizedDescription)")
             return nil
         }
+    }
+
+    private nonisolated static func copyFileSafelyOffMain(from sourceURL: URL, stem: String, ext: String) -> Result<(fileName: String, size: Int64), Error> {
+        try? FileManager.default.createDirectory(at: bookshelfDirectory, withIntermediateDirectories: true)
+
+        let needsScopedAccess = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if needsScopedAccess {
+                sourceURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let fileName = uniqueFileName(stem: stem, ext: ext)
+        let destURL = bookshelfDirectory.appendingPathComponent(fileName)
+
+        var coordinatorError: NSError?
+        var copyError: Error?
+
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(readingItemAt: sourceURL, options: .withoutChanges, error: &coordinatorError) { actualURL in
+            do {
+                if FileManager.default.fileExists(atPath: destURL.path) {
+                    try FileManager.default.removeItem(at: destURL)
+                }
+                try FileManager.default.copyItem(at: actualURL, to: destURL)
+            } catch {
+                copyError = error
+            }
+        }
+
+        if let err = copyError ?? coordinatorError {
+            return .failure(err)
+        }
+
+        let attrs = try? FileManager.default.attributesOfItem(atPath: destURL.path)
+        let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        return .success((fileName, size))
     }
 
     func removeBook(_ book: DownloadedBook) {
@@ -220,7 +381,7 @@ final class DownloadManager: ObservableObject {
         }
     }
 
-    private func sanitizeFilename(_ raw: String) -> String {
+    private nonisolated static func sanitizeFilename(_ raw: String) -> String {
         let invalid = CharacterSet(charactersIn: "/\\?%*|\"<>:")
         let cleaned = raw.components(separatedBy: invalid).joined(separator: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -228,11 +389,11 @@ final class DownloadManager: ObservableObject {
         return clipped.isEmpty ? "Book" : clipped
     }
 
-    private func uniqueFileName(stem: String, ext: String) -> String {
+    private nonisolated static func uniqueFileName(stem: String, ext: String) -> String {
         let cleanExt = ext.trimmingCharacters(in: CharacterSet(charactersIn: "."))
         var candidate = "\(stem).\(cleanExt)"
         var counter = 2
-        while FileManager.default.fileExists(atPath: Self.bookshelfDirectory.appendingPathComponent(candidate).path) {
+        while FileManager.default.fileExists(atPath: bookshelfDirectory.appendingPathComponent(candidate).path) {
             candidate = "\(stem)_\(counter).\(cleanExt)"
             counter += 1
         }
@@ -279,7 +440,6 @@ private final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegat
             return
         }
 
-        // Copy out of system temporary URL synchronously before delegate returns!
         let tempCopy = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + "_" + (downloadTask.response?.suggestedFilename ?? "ebook"))
         do {
