@@ -91,6 +91,7 @@ final class WebRuleSource {
         if SourceHTTP.isChallenge(body: index, status: 200) { throw SourceError.challenge }
 
         let title = HTMLX.first("<h1[^>]*>([^<]{1,60})</h1>", in: index)
+            .flatMap { $0.count > 1 ? $0[1] : nil }
             .map { HTMLX.tidy(HTMLX.decodeEntities($0)) } ?? "book"
 
         var chapters: [URL] = []
