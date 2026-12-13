@@ -3,6 +3,8 @@ import SwiftUI
 struct StudioSettingsView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var hapticEngine: HapticEngine
+    @ObservedObject private var aiService = AICompanionService.shared
+    @ObservedObject private var annotationStore = AnnotationStore.shared
 
     @State private var editingWebEngine: WebSearchEngineItem?
     @State private var showNewWebEngine: Bool = false
@@ -10,6 +12,8 @@ struct StudioSettingsView: View {
     @State private var editingOPDS: OPDSSourceItem?
     @State private var showNewOPDS: Bool = false
 
+    @State private var webdavStatus: String?
+    @State private var isSyncingWebDAV: Bool = false
     @State private var showBackupSheet: Bool = false
     @State private var showResetAlert: Bool = false
 
@@ -31,6 +35,7 @@ struct StudioSettingsView: View {
 
                 webEnginesSection
                 nativeAndOPDSSection
+                aiAndWebDAVSection
                 hapticsStudioSection
                 themeSection
                 backupSection
@@ -257,7 +262,149 @@ struct StudioSettingsView: View {
         }
     }
 
-    // MARK: - 3. Advanced Core Haptics Studio
+    // MARK: - 3. AI Companion & WebDAV Sync
+
+    private var aiAndWebDAVSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            GlassSectionHeader(title: "AI 伴读与 WebDAV 云同步")
+
+            VStack(spacing: 12) {
+                // AI Companion config
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label("AI 伴读接口 (OpenAI 兼容)", systemImage: "sparkles")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(accent)
+                        Spacer()
+                        Text(aiService.isConfigured ? "已配置" : "未填 Key")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(aiService.isConfigured ? accent : .white.opacity(0.45))
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(AIProviderPreset.allCases) { preset in
+                                Button(preset.displayName) {
+                                    aiService.applyPreset(preset)
+                                    HapticEngine.shared.play(.pillSwitch)
+                                }
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(aiService.baseURL == preset.baseURL ? .black : .white.opacity(0.8))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(aiService.baseURL == preset.baseURL ? accent : Color.white.opacity(0.08), in: Capsule())
+                            }
+                        }
+                    }
+
+                    TextField("Base URL", text: $aiService.baseURL)
+                        .font(.system(size: 12, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(.white)
+                        .padding(9)
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+
+                    HStack(spacing: 8) {
+                        SecureField("API Key (sk-...)", text: $aiService.apiKey)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(9)
+                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+
+                        TextField("模型", text: $aiService.model)
+                            .font(.system(size: 12, design: .monospaced))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .foregroundStyle(.white)
+                            .frame(width: 116)
+                            .padding(9)
+                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+                .padding(14)
+                .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.055)
+
+                // WebDAV incremental sync
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("WebDAV 增量同步 (SQLite 笔记/书签/进度)", systemImage: "icloud.and.arrow.up")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+
+                    TextField("WebDAV 地址 (如 https://dav.jianguoyun.com/dav/)", text: $annotationStore.webdavURL)
+                        .font(.system(size: 12, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .foregroundStyle(.white)
+                        .padding(9)
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+
+                    HStack(spacing: 8) {
+                        TextField("账号", text: $annotationStore.webdavUser)
+                            .font(.system(size: 12, design: .rounded))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .foregroundStyle(.white)
+                            .padding(9)
+                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+
+                        SecureField("应用密码", text: $annotationStore.webdavPass)
+                            .font(.system(size: 12, design: .rounded))
+                            .foregroundStyle(.white)
+                            .padding(9)
+                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                    }
+
+                    HStack(spacing: 10) {
+                        Button {
+                            isSyncingWebDAV = true
+                            Task {
+                                webdavStatus = await annotationStore.syncWebDAVUpload()
+                                isSyncingWebDAV = false
+                                HapticEngine.shared.play(.downloadComplete)
+                            }
+                        } label: {
+                            Text("上传云端备份")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(.black)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .disabled(isSyncingWebDAV)
+
+                        Button {
+                            isSyncingWebDAV = true
+                            Task {
+                                webdavStatus = await annotationStore.syncWebDAVDownload()
+                                isSyncingWebDAV = false
+                                HapticEngine.shared.play(.downloadComplete)
+                            }
+                        } label: {
+                            Text("从云端恢复")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .disabled(isSyncingWebDAV)
+                    }
+
+                    if let webdavStatus {
+                        Text(webdavStatus)
+                            .font(.system(size: 11, design: .rounded))
+                            .foregroundStyle(accent)
+                    }
+                }
+                .padding(14)
+                .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.055)
+            }
+        }
+    }
+
+    // MARK: - 4. Advanced Core Haptics Studio
 
     private var hapticsStudioSection: some View {
         VStack(alignment: .leading, spacing: 10) {

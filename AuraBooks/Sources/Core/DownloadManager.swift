@@ -364,6 +364,13 @@ final class DownloadManager: ObservableObject {
         return .success((fileName, size))
     }
 
+    func updateTags(for bookId: UUID, tags: [String]) {
+        guard let idx = shelf.firstIndex(where: { $0.id == bookId }) else { return }
+        let cleaned = Array(Set(tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+        shelf[idx].tags = cleaned
+        saveShelf()
+    }
+
     func removeBook(_ book: DownloadedBook) {
         try? FileManager.default.removeItem(at: book.fileURL)
         shelf.removeAll { $0.id == book.id }

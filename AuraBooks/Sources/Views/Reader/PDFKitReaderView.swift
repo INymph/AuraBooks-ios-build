@@ -16,6 +16,7 @@ private struct PDFPageJump: Equatable {
 struct PDFKitReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var sourceStore: SourceStore
+    @ObservedObject private var tts = TTSManager.shared
 
     let book: DownloadedBook
 
@@ -28,11 +29,18 @@ struct PDFKitReaderView: View {
     @State private var isPagedMode: Bool = false
     @State private var pageJump: PDFPageJump?
 
-    @State private var showChrome: Bool = true
+    @State private var showChrome: Bool = false
     @State private var showTOC: Bool = false
+    @State private var showSearch: Bool = false
+    @State private var showTTSPanel: Bool = false
+    @State private var showAICompanion: Bool = false
     @State private var showShare: Bool = false
 
     private var accent: Color { sourceStore.currentTheme.primaryColor }
+
+    private var currentPageText: String {
+        document?.page(at: currentPage)?.string ?? ""
+    }
 
     var body: some View {
         ZStack {
@@ -91,20 +99,9 @@ struct PDFKitReaderView: View {
 
             if showChrome, document != nil {
                 VStack {
-                    ReaderTopGlassBar(
-                        title: book.title,
-                        subtitle: "第 \(currentPage + 1) / \(max(totalPages, 1)) 页",
-                        isDark: true,
-                        accent: accent,
-                        showTOCButton: !outlines.isEmpty,
-                        showTypographyButton: false,
-                        onClose: { dismiss() },
-                        onTOC: { showTOC = true },
-                        onTypography: {},
-                        onShare: { showShare = true }
-                    )
-                    .padding(.horizontal, 14)
-                    .padding(.top, 8)
+                    topBar
+                        .padding(.horizontal, 14)
+                        .padding(.top, 8)
 
                     Spacer()
 
@@ -119,15 +116,123 @@ struct PDFKitReaderView: View {
         .task {
             await loadPDFAsync()
         }
+        .onDisappear {
+            tts.stop()
+        }
         .sheet(isPresented: $showTOC) {
             PDFTOCSheet(entries: outlines, currentPage: currentPage, accent: accent) { targetPage in
                 pageJump = PDFPageJump(pageIndex: targetPage)
                 showTOC = false
             }
         }
+        .sheet(isPresented: $showSearch) {
+            ReaderSearchSheet(
+                bookTitle: book.title,
+                runSearch: { query in
+                    searchPDF(query: query)
+                },
+                onSelectHit: { hit in
+                    pageJump = PDFPageJump(pageIndex: hit.chapterIndex)
+                }
+            )
+        }
+        .sheet(isPresented: $showTTSPanel) {
+            TTSControlPanel {
+                startTTSOnCurrentPDFPage()
+            }
+        }
+        .sheet(isPresented: $showAICompanion) {
+            AICompanionSheet(
+                bookTitle: book.title,
+                chapterTitle: "第 \(currentPage + 1) / \(totalPages) 页",
+                contextText: currentPageText
+            )
+        }
         .sheet(isPresented: $showShare) {
             ActivityShareSheet(items: [book.fileURL])
         }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                HapticEngine.shared.play(.glassTap)
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Color.white.opacity(0.08), in: Circle())
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(book.title)
+                    .font(.system(size: 13, weight: .semibold, design: .serif))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text("第 \(currentPage + 1) / \(max(totalPages, 1)) 页")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !outlines.isEmpty {
+                Button {
+                    HapticEngine.shared.play(.glassTap)
+                    showTOC = true
+                } label: {
+                    Image(systemName: "list.bullet")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                }
+            }
+
+            Button {
+                HapticEngine.shared.play(.glassTap)
+                showSearch = true
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+            }
+
+            Button {
+                HapticEngine.shared.play(.glassTap)
+                if !tts.isSpeaking { startTTSOnCurrentPDFPage() }
+                showTTSPanel = true
+            } label: {
+                Image(systemName: tts.isSpeaking ? "headphones.circle.fill" : "headphones")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(tts.isSpeaking ? accent : .white)
+                    .frame(width: 32, height: 32)
+            }
+
+            Button {
+                HapticEngine.shared.play(.glassTap)
+                showAICompanion = true
+            } label: {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 32, height: 32)
+            }
+
+            Button {
+                HapticEngine.shared.play(.softTick)
+                showShare = true
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .liquidGlassCapsule(tintOpacity: 0.1)
     }
 
     private var bottomPDFBar: some View {
@@ -174,7 +279,6 @@ struct PDFKitReaderView: View {
                     .foregroundStyle(currentPage > 0 ? .white : .white.opacity(0.3))
                 }
                 .disabled(currentPage <= 0)
-                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
 
                 Spacer()
 
@@ -192,7 +296,6 @@ struct PDFKitReaderView: View {
                     .padding(.vertical, 5)
                     .background(accent.opacity(0.15), in: Capsule())
                 }
-                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
 
                 Spacer()
 
@@ -210,7 +313,6 @@ struct PDFKitReaderView: View {
                     .foregroundStyle(currentPage + 1 < totalPages ? accent : .white.opacity(0.3))
                 }
                 .disabled(currentPage + 1 >= totalPages)
-                .buttonStyle(LiquidGlassButtonStyle(scale: 0.94))
             }
         }
         .padding(.horizontal, 16)
@@ -247,6 +349,49 @@ struct PDFKitReaderView: View {
         }
     }
 
+    private func searchPDF(query: String) -> [BookSearchHit] {
+        guard let document else { return [] }
+        let selections = document.findString(query, withOptions: [.caseInsensitive])
+        var hits: [BookSearchHit] = []
+        for sel in selections.prefix(60) {
+            guard let page = sel.pages.first else { continue }
+            let idx = document.index(for: page)
+            guard idx != NSNotFound else { continue }
+            let pageStr = page.string ?? ""
+            let snippet: String
+            if let range = pageStr.range(of: query, options: .caseInsensitive) {
+                let s = pageStr.index(range.lowerBound, offsetBy: -20, limitedBy: pageStr.startIndex) ?? pageStr.startIndex
+                let e = pageStr.index(range.upperBound, offsetBy: 40, limitedBy: pageStr.endIndex) ?? pageStr.endIndex
+                snippet = String(pageStr[s..<e]).replacingOccurrences(of: "\n", with: " ")
+            } else {
+                snippet = sel.string ?? query
+            }
+            hits.append(BookSearchHit(chapterIndex: idx, chapterTitle: "第 \(idx + 1) 页", snippet: snippet, keyword: query))
+        }
+        return hits
+    }
+
+    private func startTTSOnCurrentPDFPage() {
+        let text = currentPageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        tts.startSpeaking(
+            chapterText: text,
+            onSentenceChange: { _ in },
+            onChapterFinished: {
+                if currentPage + 1 < totalPages {
+                    let next = currentPage + 1
+                    pageJump = PDFPageJump(pageIndex: next)
+                    currentPage = next
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        startTTSOnCurrentPDFPage()
+                    }
+                } else {
+                    tts.stop()
+                }
+            }
+        )
+    }
+
     private nonisolated static func collectOutline(node: PDFOutline, depth: Int, doc: PDFDocument, into list: inout [PDFOutlineEntry]) {
         for i in 0..<node.numberOfChildren {
             guard let child = node.child(at: i) else { continue }
@@ -262,8 +407,6 @@ struct PDFKitReaderView: View {
         }
     }
 }
-
-// MARK: - PDF Outline TOC Sheet
 
 private struct PDFTOCSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -323,8 +466,6 @@ private struct PDFTOCSheet: View {
         }
     }
 }
-
-// MARK: - PDFView UIViewRepresentable (Loop-Safe)
 
 private struct PDFViewRepresentable: UIViewRepresentable {
     let document: PDFDocument

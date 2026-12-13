@@ -6,9 +6,11 @@ struct BookshelfView: View {
     @EnvironmentObject private var readingProgressStore: ReadingProgressStore
 
     @State private var shelfQuery: String = ""
+    @State private var selectedTag: String = "全部"
     @State private var isGridLayout: Bool = true
     @State private var showImporter: Bool = false
     @State private var activeReadingBook: DownloadedBook?
+    @State private var editingTagsBook: DownloadedBook?
     @State private var selectedShareBook: DownloadedBook?
     @State private var selectedPreviewBook: DownloadedBook?
 
@@ -16,11 +18,30 @@ struct BookshelfView: View {
         sourceStore.currentTheme.primaryColor
     }
 
+    private var availableTags: [String] {
+        var tags = ["全部", "在读", "未读"]
+        let custom = Set(downloadManager.shelf.flatMap { $0.tags }).sorted()
+        tags.append(contentsOf: custom)
+        return tags
+    }
+
     private var filteredShelf: [DownloadedBook] {
+        var list = downloadManager.shelf
+        switch selectedTag {
+        case "全部":
+            break
+        case "在读":
+            list = list.filter { readingProgressStore.progress(for: $0.id) != nil }
+        case "未读":
+            list = list.filter { readingProgressStore.progress(for: $0.id) == nil }
+        default:
+            list = list.filter { $0.tags.contains(selectedTag) }
+        }
+
         let trimmed = shelfQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return downloadManager.shelf }
+        guard !trimmed.isEmpty else { return list }
         let lower = trimmed.lowercased()
-        return downloadManager.shelf.filter {
+        return list.filter {
             $0.title.lowercased().contains(lower) || $0.author.lowercased().contains(lower)
         }
     }
@@ -37,6 +58,7 @@ struct BookshelfView: View {
 
                 if !downloadManager.shelf.isEmpty {
                     shelfSearchBar
+                    tagFilterStrip
                 }
 
                 if filteredShelf.isEmpty {
@@ -51,6 +73,8 @@ struct BookshelfView: View {
                             ) {
                                 HapticEngine.shared.play(.glassTap)
                                 activeReadingBook = book
+                            } onEditTags: {
+                                editingTagsBook = book
                             } onShare: {
                                 selectedShareBook = book
                             } onPreview: {
@@ -71,6 +95,8 @@ struct BookshelfView: View {
                             ) {
                                 HapticEngine.shared.play(.glassTap)
                                 activeReadingBook = book
+                            } onEditTags: {
+                                editingTagsBook = book
                             } onShare: {
                                 selectedShareBook = book
                             } onPreview: {
@@ -100,6 +126,11 @@ struct BookshelfView: View {
         }
         .fullScreenCover(item: $activeReadingBook) { book in
             BookReaderContainerView(book: book)
+        }
+        .sheet(item: $editingTagsBook) { book in
+            TagEditorSheet(book: book, accent: accent) { newTags in
+                downloadManager.updateTags(for: book.id, tags: newTags)
+            }
         }
         .sheet(item: $selectedShareBook) { book in
             ActivityShareSheet(items: [book.fileURL])
@@ -177,6 +208,31 @@ struct BookshelfView: View {
         .liquidGlassCapsule(tintOpacity: 0.06)
     }
 
+    private var tagFilterStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(availableTags, id: \.self) { tag in
+                    let active = selectedTag == tag
+                    Button {
+                        HapticEngine.shared.play(.pillSwitch)
+                        selectedTag = tag
+                    } label: {
+                        Text(tag)
+                            .font(.system(size: 12, weight: active ? .bold : .medium, design: .rounded))
+                            .foregroundStyle(active ? .black : .white.opacity(0.75))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                active ? AnyShapeStyle(accent) : AnyShapeStyle(Color.white.opacity(0.08)),
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
+                }
+            }
+        }
+    }
+
     private var emptyShelfCard: some View {
         VStack(spacing: 14) {
             Image(systemName: "books.vertical")
@@ -223,6 +279,7 @@ private struct ShelfGridCard: View {
     let progress: BookReadingProgress?
     let accent: Color
     let onRead: () -> Void
+    let onEditTags: () -> Void
     let onShare: () -> Void
     let onPreview: () -> Void
     let onDelete: () -> Void
@@ -275,6 +332,9 @@ private struct ShelfGridCard: View {
             Button(action: onRead) {
                 Label("软件内直接阅读", systemImage: "book.fill")
             }
+            Button(action: onEditTags) {
+                Label("管理分类标签", systemImage: "tag")
+            }
             Button(action: onShare) {
                 Label("发送到「图书」/ 分享", systemImage: "square.and.arrow.up")
             }
@@ -293,6 +353,7 @@ private struct ShelfListRow: View {
     let progress: BookReadingProgress?
     let accent: Color
     let onRead: () -> Void
+    let onEditTags: () -> Void
     let onShare: () -> Void
     let onPreview: () -> Void
     let onDelete: () -> Void
@@ -339,6 +400,9 @@ private struct ShelfListRow: View {
             Button(action: onRead) {
                 Label("软件内直接阅读", systemImage: "book.fill")
             }
+            Button(action: onEditTags) {
+                Label("管理分类标签", systemImage: "tag")
+            }
             Button(action: onShare) {
                 Label("发送到「图书」/ 分享", systemImage: "square.and.arrow.up")
             }
@@ -349,5 +413,82 @@ private struct ShelfListRow: View {
                 Label("删除", systemImage: "trash")
             }
         }
+    }
+}
+
+private struct TagEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let book: DownloadedBook
+    let accent: Color
+    let onSave: ([String]) -> Void
+
+    @State private var tagsText: String
+    private let presets = ["小说", "文学", "历史", "哲学", "技术", "收藏"]
+
+    init(book: DownloadedBook, accent: Color, onSave: @escaping ([String]) -> Void) {
+        self.book = book
+        self.accent = accent
+        self.onSave = onSave
+        _tagsText = State(initialValue: book.tags.joined(separator: ", "))
+    }
+
+    var body: some View {
+        ZStack {
+            LiquidAmbientBackground()
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Button("取消") { dismiss() }
+                        .foregroundStyle(.white.opacity(0.7))
+                    Spacer()
+                    Text("管理分类标签")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button("保存") {
+                        let parsed = tagsText
+                            .replacingOccurrences(of: "，", with: ",")
+                            .split(separator: ",")
+                            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                        onSave(parsed)
+                        HapticEngine.shared.play(.downloadComplete)
+                        dismiss()
+                    }
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(accent)
+                }
+                .padding(.top, 18)
+
+                Text(book.title)
+                    .font(.system(size: 14, weight: .semibold, design: .serif))
+                    .foregroundStyle(.white.opacity(0.85))
+
+                TextField("多个标签用逗号分隔（例如：文学, 经典）", text: $tagsText)
+                    .font(.system(size: 14, design: .rounded))
+                    .foregroundStyle(.white)
+                    .tint(accent)
+                    .padding(14)
+                    .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.06)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(presets, id: \.self) { p in
+                            Button("+ \(p)") {
+                                let cur = tagsText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                tagsText = cur.isEmpty ? p : "\(cur), \(p)"
+                                HapticEngine.shared.play(.softTick)
+                            }
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .liquidGlassCard(cornerRadius: 14, tint: accent, tintOpacity: 0.1)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+        }
+        .presentationDetents([.height(290)])
     }
 }

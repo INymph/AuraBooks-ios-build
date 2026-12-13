@@ -4,110 +4,295 @@ import SwiftUI
 // MARK: - Reader Theme Palette
 
 enum ReaderTheme: String, CaseIterable, Identifiable {
+    case oledBlack
     case obsidian
     case sepia
     case paper
     case sage
+    case duskBlue
+    case custom
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
+        case .oledBlack: return "OLED纯黑"
         case .obsidian: return "曜石暗夜"
         case .sepia: return "羊皮暖纸"
         case .paper: return "纯净白昼"
         case .sage: return "松烟护眼"
+        case .duskBlue: return "静谧暮蓝"
+        case .custom: return "自定义"
         }
     }
 
     var isDark: Bool {
-        self == .obsidian
+        switch self {
+        case .oledBlack, .obsidian, .duskBlue: return true
+        case .sepia, .paper, .sage, .custom: return false
+        }
     }
 
     var backgroundColor: Color {
-        switch self {
-        case .obsidian: return Color(red: 0.043, green: 0.055, blue: 0.090)
-        case .sepia: return Color(red: 0.957, green: 0.925, blue: 0.847)
-        case .paper: return Color(red: 0.980, green: 0.980, blue: 0.988)
-        case .sage: return Color(red: 0.863, green: 0.910, blue: 0.839)
-        }
+        Color(hexString: backgroundHex) ?? Color(red: 0.043, green: 0.055, blue: 0.090)
     }
 
     var textColor: Color {
-        switch self {
-        case .obsidian: return Color(red: 0.894, green: 0.910, blue: 0.949)
-        case .sepia: return Color(red: 0.212, green: 0.169, blue: 0.125)
-        case .paper: return Color(red: 0.102, green: 0.114, blue: 0.141)
-        case .sage: return Color(red: 0.122, green: 0.180, blue: 0.137)
-        }
+        Color(hexString: textHex) ?? Color(red: 0.894, green: 0.910, blue: 0.949)
     }
 
     var accentColor: Color {
-        switch self {
-        case .obsidian: return Color(red: 0.431, green: 0.906, blue: 0.976)
-        case .sepia: return Color(red: 0.549, green: 0.353, blue: 0.169)
-        case .paper: return Color(red: 0.145, green: 0.388, blue: 0.922)
-        case .sage: return Color(red: 0.176, green: 0.416, blue: 0.310)
-        }
+        Color(hexString: accentHex) ?? Color(red: 0.431, green: 0.906, blue: 0.976)
     }
 
     var backgroundHex: String {
         switch self {
+        case .oledBlack: return "#000000"
         case .obsidian: return "#0B0E17"
         case .sepia: return "#F4ECD8"
         case .paper: return "#FAFAFC"
         case .sage: return "#DCE8D6"
+        case .duskBlue: return "#121C2B"
+        case .custom: return "#10131C"
         }
     }
 
     var textHex: String {
         switch self {
+        case .oledBlack: return "#D4D8E2"
         case .obsidian: return "#E4E8F2"
         case .sepia: return "#362B20"
         case .paper: return "#1A1D24"
         case .sage: return "#1F2E23"
+        case .duskBlue: return "#D9E2EF"
+        case .custom: return "#E5E7EB"
         }
     }
 
     var accentHex: String {
         switch self {
+        case .oledBlack: return "#6EE7F9"
         case .obsidian: return "#6EE7F9"
         case .sepia: return "#8C5A2B"
         case .paper: return "#2563EB"
         case .sage: return "#2D6A4F"
-        }
-    }
-
-    var uiBackgroundColor: UIColor {
-        switch self {
-        case .obsidian: return UIColor(red: 0.043, green: 0.055, blue: 0.090, alpha: 1)
-        case .sepia: return UIColor(red: 0.957, green: 0.925, blue: 0.847, alpha: 1)
-        case .paper: return UIColor(red: 0.980, green: 0.980, blue: 0.988, alpha: 1)
-        case .sage: return UIColor(red: 0.863, green: 0.910, blue: 0.839, alpha: 1)
+        case .duskBlue: return "#7DD3FC"
+        case .custom: return "#6EE7F9"
         }
     }
 }
 
-// MARK: - Dedicated Typography & Theme Store (Isolated from Scroll Progress)
+// MARK: - Typography Font Family & Reading Mode
+
+enum ReaderFontFamily: String, CaseIterable, Identifiable {
+    case songti
+    case kaiti
+    case fangsong
+    case pingfang
+    case rounded
+    case custom
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .songti: return "思源/华文宋体"
+        case .kaiti: return "霞鹜/楷体"
+        case .fangsong: return "仿宋雅韵"
+        case .pingfang: return "现代黑体"
+        case .rounded: return "柔和圆体"
+        case .custom: return "导入字体"
+        }
+    }
+
+    var cssFontStack: String {
+        switch self {
+        case .songti:
+            return "'Songti SC', 'STSong', 'Noto Serif CJK SC', Georgia, serif"
+        case .kaiti:
+            return "'Kaiti SC', 'STKaiti', 'LXGW WenKai', Georgia, serif"
+        case .fangsong:
+            return "'STFangsong', 'FangSong', 'Songti SC', serif"
+        case .pingfang:
+            return "-apple-system, 'PingFang SC', 'Helvetica Neue', sans-serif"
+        case .rounded:
+            return "'Hiragino Maru Gothic ProN', ui-rounded, 'PingFang SC', sans-serif"
+        case .custom:
+            return "'AuraCustomFont', 'Songti SC', Georgia, serif"
+        }
+    }
+}
+
+enum ReaderReadingMode: String, CaseIterable, Identifiable {
+    case paged
+    case scroll
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .paged: return "左右分页"
+        case .scroll: return "上下滚动"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .paged: return "book.pages"
+        case .scroll: return "scroll"
+        }
+    }
+}
+
+// MARK: - Color HEX Helpers
+
+extension Color {
+    init?(hexString: String) {
+        var hex = hexString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        guard hex.count == 6, let value = UInt64(hex, radix: 16) else { return nil }
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+        self.init(red: r, green: g, blue: b)
+    }
+
+    var hexString: String {
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
+    }
+
+    var isDarkLuminance: Bool {
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let lum = 0.299 * r + 0.587 * g + 0.114 * b
+        return lum < 0.5
+    }
+}
+
+// MARK: - Publishing-Grade Reader Settings Store
 
 @MainActor
 final class ReaderSettingsStore: ObservableObject {
     static let shared = ReaderSettingsStore()
 
     @AppStorage("aura_reader_theme") var themeRaw: String = ReaderTheme.obsidian.rawValue
-    @AppStorage("aura_reader_font_size") var fontSize: Double = 18
-    @AppStorage("aura_reader_line_height") var lineHeight: Double = 1.75
-    @AppStorage("aura_reader_use_serif") var useSerif: Bool = true
+    @AppStorage("aura_reader_custom_bg_hex") var customBgHex: String = "#10131C"
+    @AppStorage("aura_reader_custom_text_hex") var customTextHex: String = "#E5E7EB"
+
+    @AppStorage("aura_reader_font_family") var fontFamilyRaw: String = ReaderFontFamily.songti.rawValue
+    @AppStorage("aura_reader_custom_font_file") var customFontFileName: String = ""
+    @AppStorage("aura_reader_reading_mode") var readingModeRaw: String = ReaderReadingMode.paged.rawValue
+
+    @AppStorage("aura_reader_font_size") var fontSize: Double = 19
+    @AppStorage("aura_reader_font_weight") var fontWeight: Int = 400
+    @AppStorage("aura_reader_line_height") var lineHeight: Double = 1.8
+    @AppStorage("aura_reader_paragraph_spacing") var paragraphSpacing: Double = 14
+    @AppStorage("aura_reader_letter_spacing") var letterSpacing: Double = 0.4
+    @AppStorage("aura_reader_first_indent") var firstLineIndent: Double = 2.0
+    @AppStorage("aura_reader_margin_h") var horizontalPadding: Double = 22
+    @AppStorage("aura_reader_justify") var justifyText: Bool = true
 
     var currentTheme: ReaderTheme {
         get { ReaderTheme(rawValue: themeRaw) ?? .obsidian }
         set { themeRaw = newValue.rawValue }
     }
 
+    var fontFamily: ReaderFontFamily {
+        get { ReaderFontFamily(rawValue: fontFamilyRaw) ?? .songti }
+        set { fontFamilyRaw = newValue.rawValue }
+    }
+
+    var readingMode: ReaderReadingMode {
+        get { ReaderReadingMode(rawValue: readingModeRaw) ?? .paged }
+        set { readingModeRaw = newValue.rawValue }
+    }
+
+    var effectiveBgHex: String {
+        if currentTheme == .custom, Color(hexString: customBgHex) != nil {
+            return customBgHex.hasPrefix("#") ? customBgHex : "#\(customBgHex)"
+        }
+        return currentTheme.backgroundHex
+    }
+
+    var effectiveTextHex: String {
+        if currentTheme == .custom, Color(hexString: customTextHex) != nil {
+            return customTextHex.hasPrefix("#") ? customTextHex : "#\(customTextHex)"
+        }
+        return currentTheme.textHex
+    }
+
+    var effectiveAccentHex: String {
+        currentTheme.accentHex
+    }
+
+    var effectiveBackgroundColor: Color {
+        Color(hexString: effectiveBgHex) ?? currentTheme.backgroundColor
+    }
+
+    var effectiveTextColor: Color {
+        Color(hexString: effectiveTextHex) ?? currentTheme.textColor
+    }
+
+    var effectiveAccentColor: Color {
+        currentTheme.accentColor
+    }
+
+    var effectiveIsDark: Bool {
+        if currentTheme == .custom {
+            return effectiveBackgroundColor.isDarkLuminance
+        }
+        return currentTheme.isDark
+    }
+
+    var effectiveUIBackgroundColor: UIColor {
+        UIColor(effectiveBackgroundColor)
+    }
+
+    var customFontsDirectory: URL {
+        DownloadManager.documentsDirectory.appendingPathComponent("CustomFonts", isDirectory: true)
+    }
+
+    var customFontURL: URL? {
+        guard !customFontFileName.isEmpty else { return nil }
+        let url = customFontsDirectory.appendingPathComponent(customFontFileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    var styleSignature: String {
+        "\(themeRaw)|\(effectiveBgHex)|\(effectiveTextHex)|\(fontFamilyRaw)|\(customFontFileName)|\(readingModeRaw)|\(Int(fontSize))|\(fontWeight)|\(lineHeight)|\(Int(paragraphSpacing))|\(letterSpacing)|\(firstLineIndent)|\(Int(horizontalPadding))|\(justifyText)"
+    }
+
+    func importCustomFont(from sourceURL: URL) -> Bool {
+        try? FileManager.default.createDirectory(at: customFontsDirectory, withIntermediateDirectories: true)
+        let ext = sourceURL.pathExtension.lowercased()
+        guard ["ttf", "otf", "woff2"].contains(ext) else { return false }
+
+        let destName = sourceURL.lastPathComponent
+        let destURL = customFontsDirectory.appendingPathComponent(destName)
+        let scoped = sourceURL.startAccessingSecurityScopedResource()
+        defer { if scoped { sourceURL.stopAccessingSecurityScopedResource() } }
+
+        do {
+            if FileManager.default.fileExists(atPath: destURL.path) {
+                try FileManager.default.removeItem(at: destURL)
+            }
+            try FileManager.default.copyItem(at: sourceURL, to: destURL)
+            customFontFileName = destName
+            fontFamily = .custom
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private init() {}
 }
 
-// MARK: - Reading Progress Model
+// MARK: - Reading Progress Model & SQLite-Backed Store
 
 struct BookReadingProgress: Codable, Equatable {
     var bookId: UUID
@@ -126,23 +311,28 @@ struct BookReadingProgress: Codable, Equatable {
     }
 }
 
-// MARK: - Persistent Progress Store (Debounced Background Writes)
-
 @MainActor
 final class ReadingProgressStore: ObservableObject {
     static let shared = ReadingProgressStore()
 
     @Published private(set) var progressMap: [UUID: BookReadingProgress] = [:]
 
-    private var pendingSaveWork: DispatchWorkItem?
-    private let ioQueue = DispatchQueue(label: "dev.aurabooks.progress.io", qos: .utility)
-
-    private var fileURL: URL {
+    private var legacyFileURL: URL {
         DownloadManager.documentsDirectory.appendingPathComponent("reading_progress.json")
     }
 
     private init() {
-        load()
+        reloadFromDatabase()
+        migrateLegacyJSONIfNeeded()
+    }
+
+    func reloadFromDatabase() {
+        let items = ReaderDatabase.shared.fetchAllProgress()
+        var map: [UUID: BookReadingProgress] = [:]
+        for item in items {
+            map[item.bookId] = item
+        }
+        progressMap = map
     }
 
     func progress(for bookId: UUID) -> BookReadingProgress? {
@@ -174,44 +364,26 @@ final class ReadingProgressStore: ObservableObject {
         }
 
         progressMap[bookId] = record
-        scheduleDebouncedSave()
+        ReaderDatabase.shared.upsertProgress(record)
     }
 
     func removeProgress(for bookId: UUID) {
-        if progressMap.removeValue(forKey: bookId) != nil {
-            scheduleDebouncedSave()
-        }
+        progressMap.removeValue(forKey: bookId)
+        ReaderDatabase.shared.deleteBookData(bookId: bookId)
     }
 
-    private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
+    private func migrateLegacyJSONIfNeeded() {
+        guard FileManager.default.fileExists(atPath: legacyFileURL.path),
+              let data = try? Data(contentsOf: legacyFileURL),
               let decoded = try? JSONDecoder().decode([String: BookReadingProgress].self, from: data) else {
-            progressMap = [:]
             return
         }
-        var map: [UUID: BookReadingProgress] = [:]
         for (key, value) in decoded {
-            if let uuid = UUID(uuidString: key) {
-                map[uuid] = value
+            if let uuid = UUID(uuidString: key), progressMap[uuid] == nil {
+                progressMap[uuid] = value
+                ReaderDatabase.shared.upsertProgress(value)
             }
         }
-        progressMap = map
-    }
-
-    private func scheduleDebouncedSave() {
-        pendingSaveWork?.cancel()
-        let snapshot = progressMap
-        let targetURL = fileURL
-        let work = DispatchWorkItem {
-            var raw: [String: BookReadingProgress] = [:]
-            for (key, value) in snapshot {
-                raw[key.uuidString] = value
-            }
-            if let data = try? JSONEncoder().encode(raw) {
-                try? data.write(to: targetURL, options: .atomic)
-            }
-        }
-        pendingSaveWork = work
-        ioQueue.asyncAfter(deadline: .now() + 0.65, execute: work)
+        try? FileManager.default.removeItem(at: legacyFileURL)
     }
 }

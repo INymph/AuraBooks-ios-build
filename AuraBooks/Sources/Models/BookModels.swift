@@ -224,6 +224,49 @@ struct DownloadedBook: Codable, Identifiable, Equatable {
     let addedAt: Date
     let sourceName: String
     let coverURLString: String?
+    var tags: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, author, format, fileName, fileSizeBytes, addedAt, sourceName, coverURLString, tags
+    }
+
+    init(
+        id: UUID,
+        title: String,
+        author: String,
+        format: String,
+        fileName: String,
+        fileSizeBytes: Int64,
+        addedAt: Date,
+        sourceName: String,
+        coverURLString: String?,
+        tags: [String] = []
+    ) {
+        self.id = id
+        self.title = title
+        self.author = author
+        self.format = format
+        self.fileName = fileName
+        self.fileSizeBytes = fileSizeBytes
+        self.addedAt = addedAt
+        self.sourceName = sourceName
+        self.coverURLString = coverURLString
+        self.tags = tags
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        author = try c.decode(String.self, forKey: .author)
+        format = try c.decode(String.self, forKey: .format)
+        fileName = try c.decode(String.self, forKey: .fileName)
+        fileSizeBytes = try c.decode(Int64.self, forKey: .fileSizeBytes)
+        addedAt = try c.decode(Date.self, forKey: .addedAt)
+        sourceName = try c.decode(String.self, forKey: .sourceName)
+        coverURLString = try c.decodeIfPresent(String.self, forKey: .coverURLString)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+    }
 
     var fileURL: URL {
         DownloadManager.bookshelfDirectory.appendingPathComponent(fileName)
@@ -240,5 +283,69 @@ struct DownloadedBook: Codable, Identifiable, Equatable {
 
     var formatKind: BookFormatKind {
         BookFormatKind.detect(fromFilenameOrType: format)
+    }
+}
+
+// MARK: - Reader Annotations & Bookmarks
+
+struct ReaderAnnotation: Codable, Identifiable, Equatable {
+    let id: UUID
+    let bookId: UUID
+    let chapterIndex: Int
+    let chapterTitle: String
+    let quote: String
+    var note: String
+    var colorHex: String
+    var style: String // "highlight" or "underline"
+    let createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        bookId: UUID,
+        chapterIndex: Int,
+        chapterTitle: String,
+        quote: String,
+        note: String = "",
+        colorHex: String = "#FDE047",
+        style: String = "highlight",
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.bookId = bookId
+        self.chapterIndex = chapterIndex
+        self.chapterTitle = chapterTitle
+        self.quote = quote
+        self.note = note
+        self.colorHex = colorHex
+        self.style = style
+        self.createdAt = createdAt
+    }
+}
+
+struct ReaderBookmark: Codable, Identifiable, Equatable {
+    let id: UUID
+    let bookId: UUID
+    let chapterIndex: Int
+    let scrollRatio: Double
+    let chapterTitle: String
+    let excerpt: String
+    let createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        bookId: UUID,
+        chapterIndex: Int,
+        scrollRatio: Double,
+        chapterTitle: String,
+        excerpt: String = "",
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.bookId = bookId
+        self.chapterIndex = chapterIndex
+        self.scrollRatio = scrollRatio
+        self.chapterTitle = chapterTitle
+        self.excerpt = excerpt
+        self.createdAt = createdAt
     }
 }
