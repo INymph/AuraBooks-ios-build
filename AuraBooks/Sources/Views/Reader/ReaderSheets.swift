@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-// MARK: - 1. Publishing Typography & Eye-Care Theme Studio
+// MARK: - 1. Live-Preview Floating Typography, Margins & Page-Turn Drawer
 
-struct ReaderTypographyPanel: View {
-    @Environment(\.dismiss) private var dismiss
+struct ReaderTypographyOverlay: View {
     @ObservedObject private var settings = ReaderSettingsStore.shared
+    let onClose: () -> Void
 
     @State private var showFontPicker = false
     @State private var fontStatusToast: String?
@@ -15,239 +15,298 @@ struct ReaderTypographyPanel: View {
     private var accent: Color { settings.effectiveAccentColor }
 
     var body: some View {
-        ZStack {
-            LiquidAmbientBackground()
+        VStack(spacing: 0) {
+            // Transparent top region: tap anywhere above the drawer to dismiss while watching live preview
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    HapticEngine.shared.play(.softTick)
+                    onClose()
+                }
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack {
-                        Text("出版级排版与配色")
-                            .font(.system(size: 17, weight: .bold, design: .serif))
-                            .foregroundStyle(.white)
-                        Spacer()
-                        Button("完成") {
-                            HapticEngine.shared.play(.glassTap)
-                            dismiss()
-                        }
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(accent)
+            VStack(spacing: 0) {
+                HStack {
+                    Capsule()
+                        .fill(Color.white.opacity(0.32))
+                        .frame(width: 36, height: 4)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+
+                HStack {
+                    Text("排版 · 边距 · 翻页")
+                        .font(.system(size: 16, weight: .bold, design: .serif))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button("完成") {
+                        HapticEngine.shared.play(.glassTap)
+                        onClose()
                     }
-                    .padding(.top, 16)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(accent)
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 10)
 
-                    // Reading Mode Switcher
-                    HStack(spacing: 10) {
-                        ForEach(ReaderReadingMode.allCases) { mode in
-                            let active = settings.readingMode == mode
-                            Button {
-                                HapticEngine.shared.play(.pillSwitch)
-                                settings.readingMode = mode
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: mode.iconName)
-                                        .font(.system(size: 13, weight: .semibold))
-                                    Text(mode.displayName)
-                                        .font(.system(size: 13, weight: active ? .bold : .medium, design: .rounded))
-                                }
-                                .foregroundStyle(active ? .black : .white.opacity(0.84))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(
-                                    active ? accent : Color.white.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                )
-                            }
-                            .buttonStyle(LiquidGlassButtonStyle(scale: 0.96))
-                        }
-                    }
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        // 1. Page Turn Style (4 Apple Books modes)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("翻页方式")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.6))
 
-                    // Theme Presets + Custom HEX
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("护眼配色预设")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.62))
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(ReaderTheme.allCases) { theme in
-                                    let selected = settings.currentTheme == theme
+                            HStack(spacing: 8) {
+                                ForEach(ReaderPageTurnStyle.allCases) { style in
+                                    let active = settings.pageTurnStyle == style
                                     Button {
                                         HapticEngine.shared.play(.pillSwitch)
-                                        settings.currentTheme = theme
+                                        settings.pageTurnStyle = style
                                     } label: {
-                                        VStack(spacing: 6) {
-                                            ZStack {
-                                                Circle()
-                                                    .fill(theme == .custom ? settings.effectiveBackgroundColor : theme.backgroundColor)
-                                                    .frame(width: 34, height: 34)
-                                                    .overlay(
-                                                        Circle().strokeBorder(
-                                                            selected ? theme.accentColor : Color.white.opacity(0.32),
-                                                            lineWidth: selected ? 2.5 : 1
-                                                        )
-                                                    )
-                                                if theme == .custom {
-                                                    Image(systemName: "eyedropper")
-                                                        .font(.system(size: 12, weight: .semibold))
-                                                        .foregroundStyle(settings.effectiveTextColor)
-                                                }
-                                            }
-                                            Text(theme.displayName)
-                                                .font(.system(size: 10, weight: selected ? .bold : .medium, design: .rounded))
-                                                .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                        VStack(spacing: 4) {
+                                            Image(systemName: style.iconName)
+                                                .font(.system(size: 13, weight: .semibold))
+                                            Text(style.displayName)
+                                                .font(.system(size: 10, weight: active ? .bold : .medium, design: .rounded))
                                         }
-                                        .frame(width: 68)
+                                        .foregroundStyle(active ? .black : .white.opacity(0.84))
+                                        .frame(maxWidth: .infinity)
                                         .padding(.vertical, 9)
-                                        .liquidGlassCard(
-                                            cornerRadius: 14,
-                                            tint: selected ? theme.accentColor : .white,
-                                            tintOpacity: selected ? 0.14 : 0.04
+                                        .background(
+                                            active ? accent : Color.white.opacity(0.08),
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         )
                                     }
-                                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
+                                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.96))
                                 }
                             }
                         }
 
-                        if settings.currentTheme == .custom {
-                            VStack(spacing: 10) {
-                                HStack(spacing: 12) {
-                                    ColorPicker("背景色", selection: $customBgColor, supportsOpacity: false)
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 12, design: .rounded))
-                                        .onChange(of: customBgColor) { newColor in
-                                            settings.customBgHex = newColor.hexString
-                                        }
-                                    TextField("#10131C", text: $settings.customBgHex)
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 84)
-                                        .padding(6)
-                                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                                HStack(spacing: 12) {
-                                    ColorPicker("文字色", selection: $customTextColor, supportsOpacity: false)
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 12, design: .rounded))
-                                        .onChange(of: customTextColor) { newColor in
-                                            settings.customTextHex = newColor.hexString
-                                        }
-                                    TextField("#E5E7EB", text: $settings.customTextHex)
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 84)
-                                        .padding(6)
-                                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                            }
-                            .padding(12)
-                            .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.06)
-                        }
-                    }
-
-                    // Font Families + Custom TTF/OTF Import
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("字体族")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white.opacity(0.62))
-                            Spacer()
-                            Button {
-                                HapticEngine.shared.play(.glassTap)
-                                showFontPicker = true
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "plus.circle")
-                                    Text(settings.customFontFileName.isEmpty ? "导入 .ttf / .otf" : settings.customFontFileName)
-                                        .lineLimit(1)
+                        // 2. Unrestricted Independent Top/Bottom/Left/Right Margins
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("四向页边距（支持任意数值输入或滑动）")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.6))
+                                Spacer()
+                                Button("重置默认") {
+                                    HapticEngine.shared.play(.softTick)
+                                    settings.resetMargins()
                                 }
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .foregroundStyle(accent)
                             }
+
+                            VStack(spacing: 10) {
+                                marginControlRow(title: "上边距", value: $settings.marginTop)
+                                marginControlRow(title: "下边距", value: $settings.marginBottom)
+                                marginControlRow(title: "左边距", value: $settings.marginLeft)
+                                marginControlRow(title: "右边距", value: $settings.marginRight)
+                            }
+                            .padding(12)
+                            .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.055)
                         }
 
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(ReaderFontFamily.allCases) { family in
-                                    let disabledCustom = family == .custom && settings.customFontURL == nil
-                                    let active = settings.fontFamily == family
-                                    Button {
-                                        if disabledCustom {
-                                            showFontPicker = true
-                                        } else {
+                        // 3. Eye-Care Theme Presets + Custom HEX
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("护眼配色预设")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.6))
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 9) {
+                                    ForEach(ReaderTheme.allCases) { theme in
+                                        let selected = settings.currentTheme == theme
+                                        Button {
                                             HapticEngine.shared.play(.pillSwitch)
-                                            settings.fontFamily = family
-                                        }
-                                    } label: {
-                                        Text(family.displayName)
-                                            .font(.system(size: 12, weight: active ? .bold : .medium, design: .rounded))
-                                            .foregroundStyle(active ? .black : .white.opacity(disabledCustom ? 0.45 : 0.85))
-                                            .padding(.horizontal, 12)
+                                            settings.currentTheme = theme
+                                        } label: {
+                                            VStack(spacing: 5) {
+                                                ZStack {
+                                                    Circle()
+                                                        .fill(theme == .custom ? settings.effectiveBackgroundColor : theme.backgroundColor)
+                                                        .frame(width: 30, height: 30)
+                                                        .overlay(
+                                                            Circle().strokeBorder(
+                                                                selected ? theme.accentColor : Color.white.opacity(0.32),
+                                                                lineWidth: selected ? 2.4 : 1
+                                                            )
+                                                        )
+                                                    if theme == .custom {
+                                                        Image(systemName: "eyedropper")
+                                                            .font(.system(size: 11, weight: .semibold))
+                                                            .foregroundStyle(settings.effectiveTextColor)
+                                                    }
+                                                }
+                                                Text(theme.displayName)
+                                                    .font(.system(size: 10, weight: selected ? .bold : .medium, design: .rounded))
+                                                    .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                            }
+                                            .frame(width: 62)
                                             .padding(.vertical, 8)
-                                            .background(
-                                                active ? accent : Color.white.opacity(0.08),
-                                                in: Capsule()
+                                            .liquidGlassCard(
+                                                cornerRadius: 14,
+                                                tint: selected ? theme.accentColor : .white,
+                                                tintOpacity: selected ? 0.14 : 0.04
                                             )
-                                    }
-                                    .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
-                                }
-                            }
-                        }
-
-                        if let fontStatusToast {
-                            Text(fontStatusToast)
-                                .font(.system(size: 11, design: .rounded))
-                                .foregroundStyle(accent)
-                        }
-                    }
-
-                    // Fine-Grained Sliders
-                    VStack(spacing: 14) {
-                        sliderRow(title: "字号", valueLabel: "\(Int(settings.fontSize)) px") {
-                            Slider(value: $settings.fontSize, in: 12...34, step: 1).tint(accent)
-                        }
-                        sliderRow(title: "字重", valueLabel: "\(settings.fontWeight)") {
-                            HStack(spacing: 6) {
-                                ForEach([300, 400, 500, 600], id: \.self) { w in
-                                    let active = settings.fontWeight == w
-                                    Button {
-                                        HapticEngine.shared.play(.softTick)
-                                        settings.fontWeight = w
-                                    } label: {
-                                        Text(weightName(w))
-                                            .font(.system(size: 11, weight: active ? .bold : .medium, design: .rounded))
-                                            .foregroundStyle(active ? .black : .white.opacity(0.8))
-                                            .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 6)
-                                            .background(active ? accent : Color.white.opacity(0.08), in: Capsule())
+                                        }
+                                        .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
                                     }
                                 }
                             }
+
+                            if settings.currentTheme == .custom {
+                                VStack(spacing: 8) {
+                                    HStack(spacing: 12) {
+                                        ColorPicker("背景色", selection: $customBgColor, supportsOpacity: false)
+                                            .foregroundStyle(.white)
+                                            .font(.system(size: 12, design: .rounded))
+                                            .onChange(of: customBgColor) { newColor in
+                                                settings.customBgHex = newColor.hexString
+                                            }
+                                        TextField("#10131C", text: $settings.customBgHex)
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 84)
+                                            .padding(6)
+                                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    HStack(spacing: 12) {
+                                        ColorPicker("文字色", selection: $customTextColor, supportsOpacity: false)
+                                            .foregroundStyle(.white)
+                                            .font(.system(size: 12, design: .rounded))
+                                            .onChange(of: customTextColor) { newColor in
+                                                settings.customTextHex = newColor.hexString
+                                            }
+                                        TextField("#E5E7EB", text: $settings.customTextHex)
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 84)
+                                            .padding(6)
+                                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                                    }
+                                }
+                                .padding(10)
+                                .liquidGlassCard(cornerRadius: 14, tintOpacity: 0.06)
+                            }
                         }
-                        sliderRow(title: "行距", valueLabel: String(format: "%.2f", settings.lineHeight)) {
-                            Slider(value: $settings.lineHeight, in: 1.2...2.5, step: 0.05).tint(accent)
+
+                        // 4. Font Family + Custom TTF/OTF Import
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("字体族")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.6))
+                                Spacer()
+                                Button {
+                                    HapticEngine.shared.play(.glassTap)
+                                    showFontPicker = true
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "plus.circle")
+                                        Text(settings.customFontFileName.isEmpty ? "导入 .ttf / .otf" : settings.customFontFileName)
+                                            .lineLimit(1)
+                                    }
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(accent)
+                                }
+                            }
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(ReaderFontFamily.allCases) { family in
+                                        let disabledCustom = family == .custom && settings.customFontURL == nil
+                                        let active = settings.fontFamily == family
+                                        Button {
+                                            if disabledCustom {
+                                                showFontPicker = true
+                                            } else {
+                                                HapticEngine.shared.play(.pillSwitch)
+                                                settings.fontFamily = family
+                                            }
+                                        } label: {
+                                            Text(family.displayName)
+                                                .font(.system(size: 12, weight: active ? .bold : .medium, design: .rounded))
+                                                .foregroundStyle(active ? .black : .white.opacity(disabledCustom ? 0.45 : 0.85))
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 7)
+                                                .background(
+                                                    active ? accent : Color.white.opacity(0.08),
+                                                    in: Capsule()
+                                                )
+                                        }
+                                        .buttonStyle(LiquidGlassButtonStyle(scale: 0.95))
+                                    }
+                                }
+                            }
+
+                            if let fontStatusToast {
+                                Text(fontStatusToast)
+                                    .font(.system(size: 11, design: .rounded))
+                                    .foregroundStyle(accent)
+                            }
                         }
-                        sliderRow(title: "段间距", valueLabel: "\(Int(settings.paragraphSpacing)) px") {
-                            Slider(value: $settings.paragraphSpacing, in: 2...32, step: 2).tint(accent)
+
+                        // 5. Fine Typography Controls
+                        VStack(spacing: 12) {
+                            sliderRow(title: "字号", valueLabel: "\(Int(settings.fontSize)) pt") {
+                                Slider(value: $settings.fontSize, in: 12...36, step: 1).tint(accent)
+                            }
+                            sliderRow(title: "字重", valueLabel: weightName(settings.fontWeight)) {
+                                HStack(spacing: 6) {
+                                    ForEach([300, 400, 500, 600], id: \.self) { w in
+                                        let active = settings.fontWeight == w
+                                        Button {
+                                            HapticEngine.shared.play(.softTick)
+                                            settings.fontWeight = w
+                                        } label: {
+                                            Text(weightName(w))
+                                                .font(.system(size: 11, weight: active ? .bold : .medium, design: .rounded))
+                                                .foregroundStyle(active ? .black : .white.opacity(0.8))
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 6)
+                                                .background(active ? accent : Color.white.opacity(0.08), in: Capsule())
+                                        }
+                                    }
+                                }
+                            }
+                            sliderRow(title: "行距", valueLabel: String(format: "%.2f", settings.lineHeight)) {
+                                Slider(value: $settings.lineHeight, in: 1.2...2.6, step: 0.05).tint(accent)
+                            }
+                            sliderRow(title: "段间距", valueLabel: "\(Int(settings.paragraphSpacing)) pt") {
+                                Slider(value: $settings.paragraphSpacing, in: 0...40, step: 2).tint(accent)
+                            }
+                            sliderRow(title: "字间距", valueLabel: String(format: "%.1f pt", settings.letterSpacing)) {
+                                Slider(value: $settings.letterSpacing, in: 0...4.0, step: 0.2).tint(accent)
+                            }
+                            sliderRow(title: "首行缩进", valueLabel: String(format: "%.1f 字符", settings.firstLineIndent)) {
+                                Slider(value: $settings.firstLineIndent, in: 0...4.0, step: 0.5).tint(accent)
+                            }
+                            Toggle("两端对齐排版", isOn: $settings.justifyText)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .tint(accent)
+                            Toggle("显示页眉章节名与页码", isOn: $settings.showStatusFooter)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .tint(accent)
                         }
-                        sliderRow(title: "字间距", valueLabel: String(format: "%.1f px", settings.letterSpacing)) {
-                            Slider(value: $settings.letterSpacing, in: 0...3.0, step: 0.2).tint(accent)
-                        }
-                        sliderRow(title: "首行缩进", valueLabel: String(format: "%.1f em", settings.firstLineIndent)) {
-                            Slider(value: $settings.firstLineIndent, in: 0...3.0, step: 0.5).tint(accent)
-                        }
-                        sliderRow(title: "页边距", valueLabel: "\(Int(settings.horizontalPadding)) px") {
-                            Slider(value: $settings.horizontalPadding, in: 10...44, step: 2).tint(accent)
-                        }
-                        Toggle("两端对齐排版", isOn: $settings.justifyText)
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .tint(accent)
+                        .padding(14)
+                        .liquidGlassCard(cornerRadius: 16, tintOpacity: 0.055)
                     }
-                    .padding(14)
-                    .liquidGlassCard(cornerRadius: 18, tintOpacity: 0.055)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 26)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 28)
+            }
+            .frame(maxHeight: UIScreen.main.bounds.height * 0.54)
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color(red: 0.055, green: 0.068, blue: 0.115).opacity(0.94))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.9)
+                    )
+                    .ignoresSafeArea(edges: .bottom)
             }
         }
         .onAppear {
@@ -267,8 +326,53 @@ struct ReaderTypographyPanel: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+    }
+
+    private func marginControlRow(title: String, value: Binding<Double>) -> some View {
+        let sliderBinding = Binding<Double>(
+            get: { min(max(value.wrappedValue, 0), 120) },
+            set: { value.wrappedValue = $0 }
+        )
+
+        return HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.82))
+                .frame(width: 44, alignment: .leading)
+
+            Slider(value: sliderBinding, in: 0...120, step: 1)
+                .tint(accent)
+
+            Button {
+                HapticEngine.shared.play(.softTick)
+                value.wrappedValue = max(0, value.wrappedValue - 2)
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.1), in: Circle())
+            }
+
+            TextField("0", value: value, format: .number)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.center)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundStyle(accent)
+                .frame(width: 46, height: 26)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+
+            Button {
+                HapticEngine.shared.play(.softTick)
+                value.wrappedValue = value.wrappedValue + 2
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.1), in: Circle())
+            }
+        }
     }
 
     private func weightName(_ w: Int) -> String {
@@ -281,7 +385,7 @@ struct ReaderTypographyPanel: View {
     }
 
     private func sliderRow<Control: View>(title: String, valueLabel: String, @ViewBuilder control: () -> Control) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
